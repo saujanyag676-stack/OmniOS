@@ -16,6 +16,7 @@ from contextlib import closing, contextmanager
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
+import psutil
 from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -28,6 +29,7 @@ router = APIRouter(prefix="/web", tags=["website testing"])
 pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="website")
 lock = threading.Lock()
 active = set()
+worker = (os.getpid(), psutil.Process().create_time())
 DEFAULT_REPO = "saujanyag676-stack/OmniOS"
 REPOSITORY = r"^[a-zA-Z0-9][a-zA-Z0-9-]{0,38}/[a-zA-Z0-9][a-zA-Z0-9_.-]{0,99}$"
 
@@ -57,20 +59,38 @@ def database():
     with closing(sqlite3.connect(data_dir() / "websites.sqlite3", timeout=10)) as db, db:
         db.execute("CREATE TABLE IF NOT EXISTS runs(id TEXT PRIMARY KEY, created TEXT, status TEXT, payload TEXT)")
         db.execute("CREATE TABLE IF NOT EXISTS screenshots(id TEXT, target TEXT, png BLOB, PRIMARY KEY(id,target))")
+        db.execute("CREATE TABLE IF NOT EXISTS workers(id TEXT PRIMARY KEY, pid INTEGER, started REAL)")
         yield db
 
 
+def report_ready(run):
+    targets = run["targets"]
+    results = run["results"]
+    return (bool(targets) and len(targets) == len(results)
+            and {r["target"] for r in results} == set(targets)
+            and all(r["status"] in ("passed", "failed") for r in results)
+            and not run.get("awaiting_workflow", False))
+
+
+def overall_status(run):
+    if not report_ready(run):
+        return "running"
+    return "passed" if all(r["status"] == "passed" for r in run["results"]) else "failed"
+
+
+def write_run(db, run):
+    run["status"] = overall_status(run)
+    if run["status"] != "running":
+        db.execute("DELETE FROM workers WHERE id=?", (run["id"],))
+    db.execute("INSERT OR REPLACE INTO runs VALUES(?,?,?,?)",
+               (run["id"], run["created_at"], run["status"], json.dumps(run)))
+
+
 def store(run, image=None, target=None):
-    statuses = [result["status"] for result in run["results"]]
-    if any(s in ("queued", "running") for s in statuses):
-        run["status"] = "running"
-    else:
-        run["status"] = "passed" if all(s == "passed" for s in statuses) else "failed"
     with database() as db:
         if image is not None:
             db.execute("INSERT OR REPLACE INTO screenshots VALUES(?,?,?)", (run["id"], target, image))
-        db.execute("INSERT OR REPLACE INTO runs VALUES(?,?,?,?)",
-                   (run["id"], run["created_at"], run["status"], json.dumps(run)))
+        write_run(db, run)
 
 
 def pending(result):
@@ -108,17 +128,20 @@ def local_probe(probe):
 def sync_remote(run):
     repo = run["repository"]
     results = [r for r in run["results"] if r["target"] != "windows" and pending(r)]
-    if not results:
+    if not results and not run.get("awaiting_workflow"):
         return
-    if not run["workflow_id"]:
-        run["workflow_id"] = github_actions.dispatch(repo, run)
+    if not run["dispatched"]:
+        # Persist the intent before dispatch. A restart must look up the same run, never submit it twice.
         run["dispatched"] = True
+        run["awaiting_workflow"] = True
+        store(run)
+        run["workflow_id"] = github_actions.dispatch(repo, run)
         store(run)
     deadline = time.monotonic() + 900
     failures = 0
-    while any(pending(r) for r in results):
-        if time.monotonic() >= deadline:
-            raise ValueError("GitHub checks did not finish in 15 minutes. Check the workflow in GitHub Actions.")
+    while run.get("awaiting_workflow") or any(pending(r) for r in results):
+        if time.monotonic() >= deadline and not run["workflow_id"]:
+            raise ValueError("GitHub did not return a workflow ID. Check Actions before starting another run.")
         try:
             if not run["workflow_id"]:
                 run["workflow_id"] = github_actions.find_run(repo, run["id"])
@@ -128,11 +151,14 @@ def sync_remote(run):
                 store(run)
             complete, states, artifacts = github_actions.progress(repo, run["workflow_id"])
             failures = 0
+            run.pop("sync_error", None)
         except (OSError, ValueError, KeyError) as exc:
             failures += 1
             if failures >= 3:
-                raise ValueError(f"Cannot read GitHub Actions results. {exc}") from exc
-            time.sleep(6)
+                # Losing contact with GitHub does not make a running test a failed test.
+                run["sync_error"] = f"Waiting for GitHub Actions. Retrying in 30 seconds. {exc}"
+                store(run)
+            time.sleep(30 if failures >= 3 else 6)
             continue
         for result in results:
             if not pending(result):
@@ -148,8 +174,9 @@ def sync_remote(run):
                 fail(result, "The workflow finished without a report. Inspect the GitHub job for setup errors.")
             elif states.get(target) == "in_progress":
                 result["status"] = "running"
+        run["awaiting_workflow"] = not complete
         store(run)
-        if any(pending(r) for r in results):
+        if not complete:
             time.sleep(7)
 
 
@@ -178,12 +205,25 @@ def execute(run, resume=False):
         for result in run["results"]:
             if pending(result):
                 fail(result, f"Remote check failed. {exc}")
+        run["awaiting_workflow"] = False
     finally:
         try:
             store(run)
         finally:
             with lock:
                 active.discard(run["id"])
+
+
+def worker_alive(owner):
+    if not owner:
+        return False
+    pid, started = owner
+    try:
+        return psutil.Process(pid).create_time() == started
+    except psutil.NoSuchProcess:
+        return False
+    except psutil.AccessDenied:
+        return True
 
 
 def schedule(run, resume=False):
@@ -194,8 +234,22 @@ def schedule(run, resume=False):
             if resume:
                 return
             raise HTTPException(429, "Four website checks are in progress. Wait for one to finish.")
-        if not resume:
-            store(run)
+        with database() as db:
+            # A history request may hold an old snapshot or come from a second desktop process.
+            # Claim the latest row and its worker identity in one transaction.
+            db.execute("BEGIN IMMEDIATE")
+            if resume:
+                row = db.execute("SELECT payload FROM runs WHERE id=? AND status='running'",
+                                 (run["id"],)).fetchone()
+                if not row:
+                    return
+                owner = db.execute("SELECT pid,started FROM workers WHERE id=?", (run["id"],)).fetchone()
+                if worker_alive(owner):
+                    return
+                run = json.loads(row[0])
+            else:
+                write_run(db, run)
+            db.execute("INSERT OR REPLACE INTO workers VALUES(?,?,?)", (run["id"], *worker))
         active.add(run["id"])
     pool.submit(execute, run, resume)
 
@@ -212,7 +266,7 @@ def start_run(request: WebsiteRequest):
         raise HTTPException(409, "Install GitHub CLI and sign in with gh auth login for remote testing.")
     run = {"id": uuid.uuid4().hex, "created_at": now(), "check": request.check.model_dump(),
            "targets": request.targets, "repository": request.repository, "workflow_id": None,
-           "dispatched": False, "status": "queued",
+           "dispatched": False, "awaiting_workflow": False, "status": "queued",
            "results": [{"target": target, "browser": BROWSERS[target], "status": "queued",
                         "screenshot": False, "failures": [], "log": []} for target in request.targets]}
     schedule(run)
@@ -225,19 +279,35 @@ def history():
         rows = db.execute("SELECT payload FROM runs ORDER BY created DESC LIMIT 50").fetchall()
     runs = [json.loads(value) for value, in rows]
     for run in runs:
+        run["status"] = overall_status(run)
         if run["status"] == "running":
             schedule(run, resume=True)
     return [{"id": run["id"], "url": run["check"]["url"], "created_at": run["created_at"],
              "status": run["status"], "targets": run["targets"]} for run in runs]
 
 
-@router.get("/runs/{run_id}")
-def detail(run_id: str):
-    with database() as db:
-        row = db.execute("SELECT payload FROM runs WHERE id=?", (run_id,)).fetchone()
+def snapshot(db, run_id, include_images=False):
+    """Read status and screenshot availability from one committed version of the run."""
+    db.execute("BEGIN")
+    row = db.execute("SELECT payload FROM runs WHERE id=?", (run_id,)).fetchone()
     if not row:
         raise HTTPException(404, "Website check not found.")
     run = json.loads(row[0])
+    run["status"] = overall_status(run)
+    images = {}
+    if report_ready(run):
+        columns = "target,png" if include_images else "target,length(png)"
+        images = dict(db.execute(f"SELECT {columns} FROM screenshots WHERE id=?", (run_id,)))
+    run["report_ready"] = report_ready(run) and all(
+        not r["screenshot"] or images.get(r["target"]) for r in run["results"]
+    )
+    return run, images
+
+
+@router.get("/runs/{run_id}")
+def detail(run_id: str):
+    with database() as db:
+        run, _ = snapshot(db, run_id)
     if run["status"] == "running":
         schedule(run, resume=True)
     return run
@@ -254,12 +324,15 @@ def screenshot(run_id: str, target: Target):
 
 @router.get("/runs/{run_id}/report")
 def export_report(run_id: str):
-    run = detail(run_id)
-    if run["status"] == "running":
-        raise HTTPException(409, "Wait for all targets to finish before exporting.")
     output = io.BytesIO()
-    with ZipFile(output, "w", ZIP_DEFLATED) as archive, database() as db:
+    with database() as db:
+        run, images = snapshot(db, run_id, include_images=True)
+    if not run["report_ready"]:
+        raise HTTPException(409, "Wait for all targets and their results before exporting.")
+    with ZipFile(output, "w", ZIP_DEFLATED) as archive:
         archive.writestr("report.json", json.dumps(run, indent=2, ensure_ascii=False))
-        for target, png in db.execute("SELECT target,png FROM screenshots WHERE id=?", (run_id,)):
-            archive.writestr(target + ".png", png)
+        for result in run["results"]:
+            if result["screenshot"]:
+                target = result["target"]
+                archive.writestr(target + ".png", images[target])
     return Response(output.getvalue(), media_type="application/zip")

@@ -55,6 +55,8 @@ type WebRun = Omit<WebSummary, 'url'> & {
   results: Outcome[]
   repository: string
   workflow_id: number | null
+  report_ready: boolean
+  sync_error?: string
 }
 type Settings = { windows: boolean; github_cli: boolean; repository: string }
 
@@ -302,10 +304,16 @@ function Results({ run }: { run: WebRun }) {
   const finished = run.results.filter(
     (r) => r.status === 'passed' || r.status === 'failed',
   ).length
+  const complete =
+    run.report_ready &&
+    (run.status === 'passed' || run.status === 'failed') &&
+    finished === run.targets.length &&
+    run.targets.every((target) => run.results.some((r) => r.target === target))
   const workflow =
     run.workflow_id &&
     'https://github.com/' + run.repository + '/actions/runs/' + run.workflow_id
   function exportReport() {
+    if (!complete) return
     void action.execute(async () => {
       const blob = await api<Blob>('/web/runs/' + run.id + '/report')
       const url = URL.createObjectURL(blob)
@@ -329,7 +337,7 @@ function Results({ run }: { run: WebRun }) {
             <small>
               {formatDate(run.created_at)} ·{' '}
               {run.check.viewport === 'desktop' ? '1366 × 768' : '390 × 844'} ·{' '}
-              {finished} of {run.results.length} finished
+              {finished} of {run.targets.length} finished
             </small>
             {workflow && (
               <a
@@ -343,12 +351,22 @@ function Results({ run }: { run: WebRun }) {
             )}
             <Button
               icon={Download}
-              disabled={finished !== run.results.length || action.busy}
+              disabled={!complete || action.busy}
               onClick={exportReport}
             >
               Export report
             </Button>
           </div>
+          {!complete && !run.sync_error && (
+            <small role="status">
+              {finished !== run.targets.length
+                ? 'Export will be available after every selected test finishes.'
+                : run.status === 'running'
+                  ? 'Waiting for final workflow confirmation.'
+                  : 'The report is incomplete. A screenshot is missing.'}
+            </small>
+          )}
+          <Notice error={run.sync_error} />
           {run.check.expected_text && (
             <small>Expected text · {run.check.expected_text}</small>
           )}

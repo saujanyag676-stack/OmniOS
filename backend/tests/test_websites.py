@@ -1,6 +1,8 @@
 import io
 import json
 import secrets
+import threading
+import time
 from zipfile import ZipFile
 
 import pytest
@@ -97,3 +99,95 @@ def test_combined_results_and_export(api, monkeypatch):
     with ZipFile(io.BytesIO(api.get(url + "/report").content)) as report:
         assert set(report.namelist()) == {"report.json", "ubuntu.png"}
         assert json.loads(report.read("report.json")) == result
+
+
+def test_export_waits_for_all_targets_and_workflow_confirmation(api, monkeypatch):
+    """A second desktop can poll the same library without stealing a live run."""
+    first_poll = threading.Event()
+    finish = threading.Event()
+    calls = []
+    monkeypatch.setattr(github_actions, "cli", lambda: "gh")
+    monkeypatch.setattr(github_actions, "dispatch", lambda repo, run: calls.append(run["id"]) or 789)
+    monkeypatch.setattr(websites.uuid, "uuid4", lambda: type("Id", (), {"hex": RUN_ID})())
+
+    def results(repo, workflow):
+        remote = {f"omnios-{RUN_ID}-{target}": {"id": index}
+                  for index, target in enumerate(("ubuntu", "macos"))}
+        if not first_poll.is_set():
+            first_poll.set()
+            return False, {"macos": "in_progress"}, remote
+        assert finish.wait(10)
+        return True, {}, remote
+
+    def artifact(repo, item, run_id, target):
+        return Evidence(run_id=run_id, target=target, browser=target, os_version="1",
+                        status="passed", screenshot=True, http_status=200), PNG
+
+    monkeypatch.setattr(github_actions, "progress", results)
+    monkeypatch.setattr(github_actions, "artifact", artifact)
+    monkeypatch.setattr(websites, "time", type("Clock", (), {
+        "monotonic": staticmethod(time.monotonic), "sleep": staticmethod(lambda seconds: None)})())
+    request = {"check": {"url": "https://example.org/"}, "targets": ["ubuntu", "macos"], "public_consent": True}
+    assert api.post("/api/web/runs", json=request).status_code == 202
+    url = "/api/web/runs/" + RUN_ID
+    try:
+        assert first_poll.wait(5)
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            run = api.get(url).json()
+            if all(r["status"] == "passed" for r in run["results"]):
+                break
+            time.sleep(0.02)
+        assert all(r["status"] == "passed" for r in run["results"])
+        assert run["status"] == "running" and not run["report_ready"]
+        with monkeypatch.context() as second:
+            second.setattr(websites, "active", set())
+            assert api.get("/api/web/runs").json()[0]["status"] == "running"
+            assert api.get(url).json()["status"] == "running"
+        assert api.get(url + "/report").status_code == 409
+    finally:
+        finish.set()
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        if api.get(url).json()["report_ready"]:
+            break
+        time.sleep(0.02)
+    assert calls == [RUN_ID]
+    assert api.get(url).json()["status"] == "passed"
+    assert api.get(url + "/report").status_code == 200
+    # A stale poll must not reopen a run completed by the original worker.
+    websites.schedule(run, resume=True)
+    assert api.get(url).json()["status"] == "passed"
+
+
+def test_export_rejects_missing_or_pending_target_even_if_summary_claims_passed(api):
+    targets = ["windows", "ubuntu", "macos"]
+    run = {"id": RUN_ID, "created_at": "2026-01-01T00:00:00Z", "status": "passed", "targets": targets,
+           "results": [{"target": target, "status": "passed", "screenshot": False} for target in targets]}
+    url = "/api/web/runs/" + RUN_ID
+    for status in ("queued", "running", "missing"):
+        run["results"] = [{"target": target, "status": "passed", "screenshot": False} for target in targets[:2]]
+        if status != "missing":
+            run["results"].append({"target": "macos", "status": status, "screenshot": False})
+        with websites.database() as db:
+            db.execute("INSERT OR REPLACE INTO runs VALUES (?,?,?,?)",
+                       (RUN_ID, run["created_at"], "passed", json.dumps(run)))
+        assert not api.get(url).json()["report_ready"]
+        assert api.get(url + "/report").status_code == 409
+
+
+def test_resuming_dispatched_run_looks_up_original_workflow(api, monkeypatch):
+    monkeypatch.setattr(websites.pool, "submit", lambda task, run, resume: task(run, resume))
+    monkeypatch.setattr(github_actions, "find_run", lambda repo, run_id: 987)
+    monkeypatch.setattr(github_actions, "dispatch", lambda *args: pytest.fail("Duplicate dispatch"))
+    monkeypatch.setattr(github_actions, "progress", lambda repo, wid: (True, {}, {}))
+    run = {"id": RUN_ID, "created_at": "2026-01-01T00:00:00Z", "status": "running",
+           "targets": ["ubuntu"], "results": [{"target": "ubuntu", "status": "running", "screenshot": False}],
+           "dispatched": True, "workflow_id": None, "awaiting_workflow": True, "repository": "owner/project",
+           "check": {"url": "https://example.org/"}}
+    websites.store(run)
+    url = "/api/web/runs/" + RUN_ID
+    assert api.get(url).status_code == 200
+    recovered = api.get(url).json()
+    assert recovered["workflow_id"] == 987 and recovered["status"] == "failed"
+    assert recovered["report_ready"]

@@ -24,8 +24,8 @@ Invoke-WebRequest -Uri http://127.0.0.1:5173/api/openapi.json -Headers @{'X-Omni
 | `GET /assistant/status`, `POST /assistant/analyze` | Check provider configuration or analyze a run or log |
 | `GET /web/settings` | Check the local Windows target, CLI availability and default repository |
 | `POST /web/runs`, `GET /web/runs` | Start or list website comparisons |
-| `GET /web/runs/{id}` | Per-platform status, browser, response, duration, failures and logs |
+| `GET /web/runs/{id}` | Per-platform status, browser, response, duration, failures, logs and `report_ready` |
 | `GET /web/runs/{id}/{target}/screen` | Retrieve the target's PNG |
-| `GET /web/runs/{id}/report` | Download the completed ZIP report and screenshots |
+| `GET /web/runs/{id}/report` | Download the completed ZIP report and screenshots. HTTP 409 indicates that the report is incomplete. |
 
 Jobs expose a queued, running or terminal result. Guest command failures appear in test records with their exit codes. HTTP errors indicate problems submitting or handling a request. Stop requests send a graceful guest power event. Refresh environment status to observe shutdown completion.

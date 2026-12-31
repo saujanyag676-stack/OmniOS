@@ -1,5 +1,49 @@
 import { expect, test } from '@playwright/test'
 
+test('keeps export locked until the last of three checks and workflow confirmation', async ({
+  page,
+}) => {
+  const id = 'd'.repeat(32)
+  const targets = ['windows', 'ubuntu', 'macos']
+  let finished = 2
+  let ready = false
+  await page.route('**/api/web/runs/' + id, async (route) => {
+    const results = targets.map((target, i) => ({
+      target,
+      browser: target,
+      status: i < finished ? 'passed' : 'running',
+      screenshot: false,
+      failures: [],
+      log: [],
+    }))
+    await route.fulfill({
+      json: {
+        id,
+        targets,
+        results,
+        report_ready: ready,
+        status: ready ? 'passed' : 'running',
+        check: { url: 'https://example.org/', viewport: 'desktop' },
+        created_at: '2026-01-01T00:00:00Z',
+        repository: 'owner/project',
+        workflow_id: 789,
+      },
+    })
+  })
+  await page.goto('/#/websites/' + id)
+  const button = page.getByRole('button', { name: 'Export report' })
+  await expect(page.getByText(/2 of 3 finished/)).toBeVisible()
+  await expect(button).toBeDisabled()
+  finished = 3
+  await expect(
+    page.getByText('Waiting for final workflow confirmation.'),
+  ).toBeVisible()
+  await expect(button).toBeDisabled()
+  ready = true
+  await expect(button).toBeEnabled()
+  await expect(page.getByText(/3 of 3 finished/)).toBeVisible()
+})
+
 test('website checks require explicit permission before a public dispatch', async ({
   page,
 }) => {

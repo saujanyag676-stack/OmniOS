@@ -2,7 +2,7 @@
 
 A Windows desktop workspace for comparing websites across platforms, running Linux virtual machines and testing projects in isolated guests.
 
-**[Download OmniOS 0.2.0 for Windows x64](https://github.com/saujanyag676-stack/OmniOS/releases/download/v0.2.0/OmniOS-0.2.0-Windows-x64-setup.exe)** · [SHA-256 checksum](https://github.com/saujanyag676-stack/OmniOS/releases/download/v0.2.0/SHA256SUMS.txt) · [Release notes](https://github.com/saujanyag676-stack/OmniOS/releases/tag/v0.2.0)
+**[Download OmniOS 0.2.1 for Windows x64](https://github.com/saujanyag676-stack/OmniOS/releases/download/v0.2.1/OmniOS-0.2.1-Windows-x64-setup.exe)** · [SHA-256 checksum](https://github.com/saujanyag676-stack/OmniOS/releases/download/v0.2.1/SHA256SUMS.txt) · [Release notes](https://github.com/saujanyag676-stack/OmniOS/releases/tag/v0.2.1)
 
 ## Test a website
 
@@ -111,6 +111,6 @@ The development host runs Windows 11 x64 on an AMD Ryzen 7 7445HS with 6 physica
 | 4 | Local diagnoses and schema-validated, opt-in cloud analysis | Live local diagnosis in the browser, provider success and error paths exercised with test fixtures |
 | 5 | Engine-backed offline snapshots, host and VM metrics, automated verification and packaging | Snapshot creation, restore and deletion with both engines. The packaged service reconnected to a live QEMU guest after service restart. |
 
-The default backend suite passed 35 checks. Five additional opt-in cases require a native engine or prepared SSH guest. The four runner cases were executed against a live VM, and the storage case was executed separately with each engine. All seven Playwright tests passed in Edge, including a localhost website check and report export.
+The default backend suite passed 38 checks. Five additional opt-in cases require a native engine or prepared SSH guest. The four runner cases were executed against a live VM, and the storage case was executed separately with each engine. All eight Playwright tests passed in Edge, including a localhost website check and report export. The export regression check covers both unfinished targets and delayed workflow confirmation.
 
 The MVP targets x86-64 Linux guests. Guests require a one-time OS installation and SSH setup. Additional guest families, unattended provisioning, signed distribution and authenticated private Git remotes are future work. Live cloud output requires a configured provider account.
