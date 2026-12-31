@@ -8,6 +8,7 @@ import {
   CirclePlus,
   Command,
   FlaskConical,
+  Globe,
   Layers3,
   LayoutDashboard,
   Menu,
@@ -24,7 +25,14 @@ import {
 import { api } from './api'
 import Dashboard from './Dashboard'
 import Views from './Views'
-import type { Page, Host, Environment, Run, Telemetry } from './model'
+import type {
+  Page,
+  Host,
+  Environment,
+  Run,
+  Telemetry,
+  WebSummary,
+} from './model'
 
 export const links: {
   page: Page
@@ -49,6 +57,12 @@ export const links: {
     label: 'Create Environment',
     icon: CirclePlus,
     group: 'Workspace',
+  },
+  {
+    page: 'websites',
+    label: 'Website Testing',
+    icon: Globe,
+    group: 'Developer tools',
   },
   {
     page: 'testing',
@@ -77,7 +91,7 @@ export const links: {
   { page: 'settings', label: 'Settings', icon: Settings, group: 'Preferences' },
 ]
 function currentPage(): Page {
-  const slug = location.hash.slice(1).replace(/^\//, '')
+  const slug = location.hash.slice(1).replace(/^\//, '').split('/')[0]
   return links.find((link) => link.page === slug)?.page || 'dashboard'
 }
 
@@ -92,6 +106,7 @@ export default function App() {
   const [host, setHost] = useState<Host>()
   const [environments, setEnvironments] = useState<Environment[]>([])
   const [runs, setRuns] = useState<Run[]>([])
+  const [websiteRuns, setWebsiteRuns] = useState<WebSummary[]>([])
   const [telemetry, setTelemetry] = useState<Telemetry>({
     samples: [],
     errors: [],
@@ -104,15 +119,17 @@ export default function App() {
     if (busy.current) return
     busy.current = true
     try {
-      const [machine, envs, history, metrics] = await Promise.all([
+      const [machine, envs, history, metrics, websites] = await Promise.all([
         api<Host>('/host'),
         api<Environment[]>('/environments'),
         api<Run[]>('/runs'),
         api<Telemetry>('/telemetry'),
+        api<WebSummary[]>('/web/runs'),
       ])
       setHost(machine)
       setEnvironments(envs)
       setRuns(history)
+      setWebsiteRuns(websites)
       setTelemetry(metrics)
       setFailure('')
       setOnline(true)
@@ -124,9 +141,9 @@ export default function App() {
     }
   }, [])
   const navigate = (to: string) => {
-    if (!links.some((link) => link.page === to)) return
+    if (!links.some((link) => link.page === to.split('/')[0])) return
     location.hash = '/' + to
-    setPage(to as Page)
+    setPage(currentPage())
     setMobile(false)
     setSearch(false)
     window.scrollTo(0, 0)
@@ -233,7 +250,7 @@ export default function App() {
           </div>
           <div className="version">
             <span>OmniOS Desktop</span>
-            <code>v0.1.1</code>
+            <code>v0.2.0</code>
           </div>
         </div>
       </aside>
@@ -289,6 +306,7 @@ export default function App() {
             host={host}
             envs={environments}
             runs={runs}
+            websiteRuns={websiteRuns}
             metrics={telemetry}
             online={online}
             navigate={navigate}

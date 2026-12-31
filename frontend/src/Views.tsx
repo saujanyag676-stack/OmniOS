@@ -6,6 +6,7 @@ import {
   Snapshots,
 } from './workspace/Machines'
 import { Assistant, Testing } from './workspace/Testing'
+import { Websites } from './workspace/Websites'
 import type { PageProps } from './workspace/shared'
 import './views.css'
 
@@ -14,6 +15,7 @@ export default function Views(props: PageProps & { page: string }) {
     environments: Environments,
     create: Create,
     testing: Testing,
+    websites: Websites,
     assistant: Assistant,
     resources: Resources,
     snapshots: Snapshots,

@@ -13,6 +13,7 @@ import {
   Cpu,
   Database,
   FlaskConical,
+  Globe,
   HardDrive,
   Layers3,
   MemoryStick,
@@ -24,12 +25,13 @@ import {
   SquareTerminal,
   type LucideIcon,
 } from 'lucide-react'
-import type { Environment, Host, Run, Telemetry } from './model'
+import type { Environment, Host, Run, Telemetry, WebSummary } from './model'
 
 type Props = {
   host?: Host
   envs: Environment[]
   runs: Run[]
+  websiteRuns: WebSummary[]
   metrics: Telemetry
   online: boolean
   navigate: (to: string) => void
@@ -216,6 +218,7 @@ export default function Dashboard({
   host,
   envs,
   runs,
+  websiteRuns,
   metrics,
   online,
   navigate,
@@ -228,7 +231,21 @@ export default function Dashboard({
   const currentCpu = metrics.samples.at(-1)?.cpu ?? host?.cpu_percent
   const platform = host?.platform || 'Detecting host'
   const issue = metrics.errors[0]
-  const failedRun = runs.find((r) => r.status === 'failed')
+  const activity = [
+    ...runs.map((r) => ({
+      ...r,
+      label: r.project,
+      route: 'testing',
+      icon: FlaskConical,
+    })),
+    ...websiteRuns.map((r) => ({
+      ...r,
+      label: r.url,
+      route: 'websites/' + r.id,
+      icon: Globe,
+    })),
+  ].sort((a, b) => b.created_at.localeCompare(a.created_at))
+  const failedRun = activity.find((r) => r.status === 'failed')
   return (
     <div className="dashboard">
       <div className="page-title">
@@ -333,6 +350,13 @@ export default function Dashboard({
             tone="purple"
           />
           <Action
+            icon={Globe}
+            title="Test a website"
+            subtitle="Compare Windows, Ubuntu and macOS"
+            click={() => navigate('websites')}
+            tone="blue"
+          />
+          <Action
             icon={FlaskConical}
             title="Run compatibility tests"
             subtitle="Compare results across guests"
@@ -429,12 +453,12 @@ export default function Dashboard({
               <ArrowRight size={13} />
             </button>
           </div>
-          {runs.length ? (
+          {activity.length ? (
             <div className="summary-list">
-              {runs.slice(0, 3).map((r) => (
-                <button key={r.id} onClick={() => navigate('testing')}>
-                  <FlaskConical size={16} />
-                  <strong>{r.project}</strong>
+              {activity.slice(0, 3).map((r) => (
+                <button key={r.id} onClick={() => navigate(r.route)}>
+                  <r.icon size={16} />
+                  <strong>{r.label}</strong>
                   <small>{r.status}</small>
                 </button>
               ))}
@@ -462,8 +486,8 @@ export default function Dashboard({
                 </span>
               </>
             ) : failedRun ? (
-              <button onClick={() => navigate('testing')}>
-                {failedRun.project} · Failed test run
+              <button onClick={() => navigate(failedRun.route)}>
+                {failedRun.label} · Failed test run
               </button>
             ) : (
               <>

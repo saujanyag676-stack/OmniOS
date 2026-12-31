@@ -8,6 +8,9 @@ import threading
 
 
 def run():
+    if sys.argv[1:] == ["--web-check"]:
+        from omnios.webcheck import main
+        return main()
     if len(sys.argv) == 3 and sys.argv[1] == "--qemu-worker":
         from omnios.qemu_worker import supervise
         return supervise(sys.argv[2])

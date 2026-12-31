@@ -9,6 +9,11 @@ flowchart LR
     Engine --> VBox[VirtualBox]
     API --> Host[psutil host samples]
     API --> Runner[Test orchestrator]
+    API --> Websites[Website checks]
+    Websites --> Edge[Local Windows Edge]
+    Websites --> Actions[GitHub Actions]
+    Actions --> Chrome[Ubuntu Chrome]
+    Actions --> WebKit[macOS WebKit]
     Runner -->|pinned SSH on loopback| VM[Linux guests]
     API --> Assistant[Log analysis]
     Assistant -->|explicit cloud analysis| LLM[LLM API]
@@ -23,6 +28,10 @@ The guest runner transports source into a selected guest and executes a chosen t
 The desktop launcher owns its local API process. Browser development uses an authenticated same-origin proxy. Build tooling bundles the Python service as a separate executable with Tauri. [Tauri sidecar packaging](https://v2.tauri.app/develop/sidecar/)
 
 ## Design decisions
+
+The website runner uses a fresh headless browser per check. On Windows, the packaged service launches an isolated worker with its own temporary output directory. For remote runs, the backend invokes GitHub CLI using the signed-in user's credentials. It sends only the requested page settings and an opaque run ID to the public workflow. The workflow uses the same Python runner on Ubuntu and macOS.
+
+The desktop checks the workflow identity, run ID, platform and archive size before saving the results. It reads the JSON and PNG files in memory without extracting remote paths. Each target's evidence and its screenshot are saved together in SQLite. The application can recover a dispatched workflow when restarted. Website testing and SSH project runs have independent histories and share the dashboard activity list.
 
 | Decision | Reason |
 | --- | --- |

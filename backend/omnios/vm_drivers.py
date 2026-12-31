@@ -52,7 +52,8 @@ def executable(name):
 
 def child_environment():
     env = os.environ.copy()
-    for key in ("OMNIOS_LLM_API_KEY", "OMNIOS_SESSION_TOKEN", "OMNIOS_PARENT_PID", "OMNIOS_PORT", "OPENAI_API_KEY"):
+    for key in ("OMNIOS_LLM_API_KEY", "OMNIOS_SESSION_TOKEN", "OMNIOS_PARENT_PID", "OMNIOS_PORT", "OPENAI_API_KEY",
+                "GH_TOKEN", "GITHUB_TOKEN", "OMNIOS_GITHUB_TOKEN"):
         env.pop(key, None)
     if getattr(sys, "frozen", False) and os.name != "nt":
         if env.get("LD_LIBRARY_PATH_ORIG"):

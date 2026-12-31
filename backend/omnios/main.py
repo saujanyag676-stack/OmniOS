@@ -11,7 +11,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from . import assistant, engine, testing
+from . import assistant, engine, testing, websites
 
 ORIGINS = {"tauri://localhost", "http://tauri.localhost", "https://tauri.localhost",
            "http://localhost:5173", "http://127.0.0.1:5173"}
@@ -38,7 +38,7 @@ def create_app(token: str) -> FastAPI:
         with suppress(asyncio.CancelledError):
             await task
 
-    app = FastAPI(title="OmniOS Workspace API", version="0.1.1", lifespan=lifetime,
+    app = FastAPI(title="OmniOS Workspace API", version="0.2.0", lifespan=lifetime,
                   openapi_url="/api/openapi.json", docs_url=None, redoc_url=None)
 
     @app.middleware("http")
@@ -60,7 +60,7 @@ def create_app(token: str) -> FastAPI:
     app.add_middleware(CORSMiddleware, allow_origins=list(ORIGINS),
                        allow_methods=["GET", "POST", "DELETE", "PUT", "PATCH"],
                        allow_headers=["Authorization", "Content-Type","X-OmniOS-Client"])
-    for module in (engine, testing, assistant):
+    for module in (engine, testing, assistant, websites):
         app.include_router(module.router, prefix="/api")
 
     @app.get("/api/health")

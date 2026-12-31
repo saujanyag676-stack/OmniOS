@@ -5,12 +5,20 @@ export type Page =
   | 'environments'
   | 'create'
   | 'testing'
+  | 'websites'
   | 'assistant'
   | 'resources'
   | 'snapshots'
   | 'settings'
 export type Host = HostInfo
 export type Environment = Env
+export type WebSummary = {
+  id: string
+  url: string
+  created_at: string
+  status: string
+  targets: ('windows' | 'ubuntu' | 'macos')[]
+}
 export type Run = {
   id: string
   project: string

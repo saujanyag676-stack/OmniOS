@@ -23,6 +23,14 @@ export async function api<T>(
   const isJson = response.headers
     .get('content-type')
     ?.includes('application/json')
+  if (
+    response.ok &&
+    ['image/png', 'application/zip'].includes(
+      response.headers.get('content-type') || '',
+    )
+  ) {
+    return (await response.blob()) as T
+  }
   const result =
     response.status === 204
       ? null

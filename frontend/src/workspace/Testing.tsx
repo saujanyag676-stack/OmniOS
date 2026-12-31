@@ -147,6 +147,9 @@ export function Testing({ navigate, refresh }: PageProps) {
         title="Cross-Platform Testing"
         description="Run your project in isolated guests and compare the results."
       >
+        {!creating && !selected && (
+          <Button onClick={() => navigate('websites')}>Test a website</Button>
+        )}
         {creating || selected ? (
           <Button
             icon={ArrowLeft}

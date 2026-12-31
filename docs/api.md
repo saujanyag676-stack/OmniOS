@@ -22,5 +22,10 @@ Invoke-WebRequest -Uri http://127.0.0.1:5173/api/openapi.json -Headers @{'X-Omni
 | `POST /environments/{id}/snapshots/{snapshot_id}/restore`, `DELETE /environments/{id}/snapshots/{snapshot_id}` | Restore or remove a named snapshot |
 | `POST /runs`, `GET /runs`, `GET /runs/{id}`, `GET /runs/{id}/report` | Submit guest tests, read status and logs, export a Markdown report |
 | `GET /assistant/status`, `POST /assistant/analyze` | Check provider configuration or analyze a run or log |
+| `GET /web/settings` | Check the local Windows target, CLI availability and default repository |
+| `POST /web/runs`, `GET /web/runs` | Start or list website comparisons |
+| `GET /web/runs/{id}` | Per-platform status, browser, response, duration, failures and logs |
+| `GET /web/runs/{id}/{target}/screen` | Retrieve the target's PNG |
+| `GET /web/runs/{id}/report` | Download the completed ZIP report and screenshots |
 
 Jobs expose a queued, running or terminal result. Guest command failures appear in test records with their exit codes. HTTP errors indicate problems submitting or handling a request. Stop requests send a graceful guest power event. Refresh environment status to observe shutdown completion.
