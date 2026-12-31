@@ -1,0 +1,37 @@
+name: Verify OmniOS
+on: [push, pull_request, workflow_dispatch]
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.13'}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22', cache: npm}
+      - run: python -m venv .venv
+      - run: .venv/bin/python -m pip install -r backend/requirements-dev.txt
+      - run: .venv/bin/python -m pytest
+      - run: source .venv/bin/activate && bash scripts/check-guest.sh
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+
+  windows-installer:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.13'}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22', cache: npm}
+      - uses: dtolnay/rust-toolchain@stable
+      - run: python -m venv .venv
+      - run: .\.venv\Scripts\python.exe -m pip install -r backend/requirements-dev.txt
+      - run: npm ci
+      - run: npm run desktop:build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OmniOS-Windows-x64
+          path: src-tauri/target/release/bundle/nsis/*-setup.exe

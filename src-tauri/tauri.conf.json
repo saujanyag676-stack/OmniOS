@@ -1,0 +1,24 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "OmniOS",
+  "version": "0.1.0",
+  "identifier": "dev.omnios.workspace",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://127.0.0.1:5173",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../frontend/dist"
+  },
+  "app": {
+    "windows": [{"title":"OmniOS","width":1390,"height":900,"minWidth":740,"minHeight":540}],
+    "security": { "csp": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost http://127.0.0.1:* 'self'" }
+  },
+  "bundle": {
+    "active": true,
+    "useLocalToolsDir": true,
+    "targets": ["nsis"],
+    "externalBin": ["binaries/omnios-service"],
+    "icon": ["icons/32x32.png","icons/128x128.png","icons/icon.ico"],
+    "windows": {"nsis":{"installMode":"currentUser"}}
+  }
+}
