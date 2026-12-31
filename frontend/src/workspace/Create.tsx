@@ -53,9 +53,15 @@ type DownloadJob = {
 function ImageLibrary({
   onSelect,
   selected,
+  onStart,
+  recommended,
+  busy,
 }: {
   onSelect: (image: ImageItem) => void
   selected?: ImageItem
+  onStart: (image: ImageItem) => Promise<void>
+  recommended?: Allocation
+  busy: boolean
 }) {
   const images = useResource<ImageItem[]>('/images')
   const catalog = useResource<CatalogItem[]>('/images/catalog')
@@ -101,6 +107,17 @@ function ImageLibrary({
       setJob(started)
       if (started.status === 'complete') images.reload()
     })
+  }
+  function useIncludedImage(item: CatalogItem, start: boolean) {
+    void action.execute(async () => {
+      const existing = images.value?.find((img) => img.id === item.sha256)
+      const verified =
+        existing ??
+        (await api<ImageItem>('/images/bundled', json({ catalog_id: item.id })))
+      onSelect(verified)
+      images.reload()
+      if (start) await onStart(verified)
+    }, 'Image selected. Continue to configure resources.')
   }
   function importImage() {
     void action.execute(async () => {
@@ -170,7 +187,9 @@ function ImageLibrary({
           onClick={() => setMode('catalog')}
         >
           <Download size={15} />
-          Official downloads
+          {catalog.value?.some((item) => item.bundled)
+            ? 'Official images'
+            : 'Official downloads'}
         </button>
         <button
           type="button"
@@ -191,20 +210,46 @@ function ImageLibrary({
             </p>
           )}
           {catalog.value?.map((item) => (
-            <div className="wv-catalog" key={item.id}>
+            <div className="wv-catalog flex-wrap" key={item.id}>
               <span className="wv-icon">
                 <Disc3 size={18} />
               </span>
               <span className="wv-item-main">
                 <strong>{item.name}</strong>
-                <small>{new URL(item.url).hostname}</small>
+                <small>
+                  {item.bundled
+                    ? 'Included with OmniOS · Available offline'
+                    : new URL(item.url).hostname}
+                </small>
+                {item.bundled && recommended && (
+                  <small>
+                    QEMU · {recommended.cpu} vCPU · {recommended.memory_mb} MiB
+                    RAM · {recommended.disk_gb} GiB disk
+                  </small>
+                )}
               </span>
+              {item.bundled && recommended && (
+                <Button
+                  variant="primary"
+                  icon={Monitor}
+                  disabled={action.busy || busy || downloadPending}
+                  onClick={() => useIncludedImage(item, true)}
+                >
+                  {busy
+                    ? 'Starting…'
+                    : action.busy
+                      ? 'Verifying…'
+                      : 'Start Alpine Linux'}
+                </Button>
+              )}
               <Button
-                icon={Download}
-                disabled={action.busy || downloadPending}
-                onClick={() => download(item)}
+                icon={item.bundled ? ShieldCheck : Download}
+                disabled={action.busy || busy || downloadPending}
+                onClick={() =>
+                  item.bundled ? useIncludedImage(item, false) : download(item)
+                }
               >
-                Download
+                {item.bundled ? 'Use included image' : 'Download'}
               </Button>
             </div>
           ))}
@@ -283,20 +328,50 @@ export function Create({ navigate, refresh }: PageProps) {
   const available = machine?.engines.filter((item) => item.available) || []
   const targetEngine = engine || available[0]?.id
   const stages = ['Operating system', 'Resources', 'Review']
+  async function start(env: Env) {
+    await api('/environments/' + env.id + '/start', { method: 'POST' })
+    refresh()
+    navigate('environments')
+  }
+  async function create(
+    image: ImageItem,
+    name: string,
+    engine: Engine,
+    allocation: Allocation,
+  ) {
+    const env = await api<Env>(
+      '/environments',
+      json({ name, engine, image_id: image.id, ...allocation }),
+    )
+    setCreated(env)
+    refresh()
+    return env
+  }
   function provision() {
     if (!image || !targetEngine || !resources) return
     void action.execute(async () => {
-      const env = await api<Env>(
-        '/environments',
-        json({
-          name: name.trim(),
-          engine: targetEngine,
-          image_id: image.id,
-          ...resources,
-        }),
-      )
-      setCreated(env)
-      refresh()
+      await create(image, name.trim(), targetEngine, resources)
+    })
+  }
+  const recommended = machine?.recommendation
+  const quickStart =
+    available.some((e) => e.id === 'qemu') &&
+    recommended &&
+    recommended.cpu >= 1 &&
+    recommended.memory_mb >= 256 &&
+    recommended.disk_gb >= 1
+      ? recommended
+      : undefined
+  async function launchAlpine(image: ImageItem) {
+    if (!quickStart) return
+    await action.execute(async () => {
+      const existing = await api<Env[]>('/environments')
+      const names = new Set(existing.map((env) => env.name.toLowerCase()))
+      let name = 'Alpine Linux'
+      for (let i = 2; names.has(name.toLowerCase()); i++)
+        name = 'Alpine Linux ' + i
+      const env = await create(image, name, 'qemu', quickStart)
+      await start(env)
     })
   }
   if (created)
@@ -327,15 +402,7 @@ export function Create({ navigate, refresh }: PageProps) {
                 variant="primary"
                 icon={Monitor}
                 disabled={action.busy}
-                onClick={() =>
-                  void action.execute(async () => {
-                    await api('/environments/' + created.id + '/start', {
-                      method: 'POST',
-                    })
-                    refresh()
-                    navigate('environments')
-                  })
-                }
+                onClick={() => void action.execute(() => start(created))}
               >
                 {action.busy ? 'Starting…' : 'Start environment'}
               </Button>
@@ -371,7 +438,13 @@ export function Create({ navigate, refresh }: PageProps) {
         <div>
           {step === 0 && (
             <Panel title="Installation media" icon={Disc3}>
-              <ImageLibrary onSelect={setImage} selected={image} />
+              <ImageLibrary
+                onSelect={setImage}
+                selected={image}
+                onStart={launchAlpine}
+                recommended={quickStart}
+                busy={action.busy}
+              />
             </Panel>
           )}
           {step === 1 && machine && resources && (
@@ -497,7 +570,9 @@ export function Create({ navigate, refresh }: PageProps) {
               <Button
                 variant="primary"
                 icon={ArrowRight}
-                disabled={!image || !machine || !available.length}
+                disabled={
+                  !image || !machine || !available.length || action.busy
+                }
                 onClick={() => setStep(1)}
               >
                 Configure resources

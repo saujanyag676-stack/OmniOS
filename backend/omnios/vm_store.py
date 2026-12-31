@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import sys
 import threading
 import uuid
 from contextlib import contextmanager
@@ -11,6 +12,13 @@ from pathlib import Path
 from fastapi import HTTPException
 
 LOCK = threading.RLock()
+
+
+def bundled_path(name: str) -> Path | None:
+    """Installer files live beside the service, including for detached workers."""
+    if os.name != "nt" or not getattr(sys, "frozen", False):
+        return None
+    return Path(sys.executable).parent / name
 
 
 def now():

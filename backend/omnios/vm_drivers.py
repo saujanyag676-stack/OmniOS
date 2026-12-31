@@ -13,17 +13,32 @@ from pathlib import Path
 import psutil
 from fastapi import HTTPException
 
-from .vm_store import bucket, read_json, save_json, vm_dir
+from .vm_store import bucket, bundled_path, read_json, save_json, vm_dir
 
 HIDDEN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 SUPPORTED = platform.system() in {"Windows", "Linux"} and platform.machine().lower() in {"amd64", "x86_64"}
 
 
+QEMU_TOOLS = ("qemu-system-x86_64", "qemu-img")
+
+
+def qemu_directory():
+    """Keep the emulator and disk tool together, even with an incomplete override."""
+    override = os.environ.get("OMNIOS_QEMU_DIR")
+    suffix = ".exe" if os.name == "nt" else ""
+    for directory in (Path(override) if override else None, bundled_path("qemu")):
+        if directory and directory.is_absolute() and all(
+            (directory / (tool + suffix)).is_file() for tool in QEMU_TOOLS
+        ):
+            return directory
+    return None
+
+
 def executable(name):
-    if name in {"qemu-system-x86_64", "qemu-img"} and os.environ.get("OMNIOS_QEMU_DIR"):
-        candidate = Path(os.environ["OMNIOS_QEMU_DIR"]) / (f"{name}.exe" if os.name == "nt" else name)
-        if candidate.is_absolute() and candidate.is_file():
-            return str(candidate)
+    if name in QEMU_TOOLS:
+        directory = qemu_directory()
+        if directory:
+            return str(directory / (name + (".exe" if os.name == "nt" else "")))
     in_path = shutil.which(name)
     if in_path:
         return in_path
@@ -118,10 +133,14 @@ def focus(pid, window_name):
 
 class Qemu:
     key = "qemu"
-    instructions = "Install 64-bit QEMU with qemu-system-x86_64 and qemu-img. On Windows, enable Windows Hypervisor Platform for acceleration."
+    instructions = "Install 64-bit QEMU with qemu-system-x86_64 and qemu-img, or reinstall OmniOS for Windows to restore the bundled engine."
 
     def installed(self):
         return bool(executable("qemu-system-x86_64") and executable("qemu-img"))
+
+    def bundled(self):
+        directory = bundled_path("qemu")
+        return directory is not None and directory == qemu_directory()
 
     def create(self, env):
         run(executable("qemu-img"), "create", "-f", "qcow2", spec(env, "disk.qcow2"), f"{env['disk_gb']}G")

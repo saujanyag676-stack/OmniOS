@@ -11,7 +11,7 @@ import httpx
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from .vm_store import bucket, mutation, read_json, save_json
+from .vm_store import bucket, bundled_path, mutation, read_json, save_json
 
 router = APIRouter()
 CATALOG = [{
@@ -85,9 +85,23 @@ def images():
     return [read_image(path.stem) for path in bucket("images").glob("*.json")]
 
 
+def local_installer(item):
+    path = bundled_path("media/" + item["url"].rsplit("/", 1)[-1])
+    return path if path and path.is_file() else None
+
+
 @router.get("/images/catalog")
 def catalog():
-    return CATALOG
+    return [dict(item, bundled=local_installer(item) is not None) for item in CATALOG]
+
+
+@router.post("/images/bundled", status_code=201)
+def import_bundled(body: DownloadImage):
+    item = next((row for row in CATALOG if row["id"] == body.catalog_id), None)
+    path = local_installer(item) if item else None
+    if not path:
+        raise HTTPException(404, "Included image is unavailable. Download it from the official catalog.")
+    return import_image(ImportImage(path=str(path), sha256=item["sha256"], name=item["name"]))
 
 
 @router.post("/images/import", status_code=201)

@@ -2,9 +2,9 @@
 
 A Windows-first desktop workspace for running Linux virtual machines and comparing project tests across guest environments.
 
-**[Download OmniOS 0.1.0 for Windows x64](https://github.com/saujanyag676-stack/OmniOS/releases/download/v0.1.0/OmniOS-0.1.0-Windows-x64-setup.exe)** · 25 MB · [SHA-256 checksum](https://github.com/saujanyag676-stack/OmniOS/releases/download/v0.1.0/SHA256SUMS.txt) · [Release notes](https://github.com/saujanyag676-stack/OmniOS/releases/tag/v0.1.0)
+**[Download OmniOS 0.1.1 for Windows x64](https://github.com/saujanyag676-stack/OmniOS/releases/download/v0.1.1/OmniOS-0.1.1-Windows-x64-setup.exe)** · 125 MiB · [SHA-256 checksum](https://github.com/saujanyag676-stack/OmniOS/releases/download/v0.1.1/SHA256SUMS.txt) · [Release notes](https://github.com/saujanyag676-stack/OmniOS/releases/tag/v0.1.1)
 
-Run the unsigned installer to install OmniOS for your Windows account. The Python service is included. To run a Linux VM, install [QEMU](https://www.qemu.org/download/) or [VirtualBox](https://www.virtualbox.org/wiki/Downloads) separately. Open **Settings** to check engine availability, then choose **Create Environment** to download the verified Alpine Linux installer. [First VM setup](docs/virtualization.md)
+The unsigned installer includes QEMU 11.2.0, the Python service and the Alpine Linux 3.23.8 installer. Open OmniOS and select **Create Environment → Start Alpine Linux** to boot a live guest with recommended resources. Choose **Use included image** to customize the VM. [First VM setup](docs/virtualization.md) · [Third-party components](docs/third-party.md)
 
 ![OmniOS dashboard showing live Windows host metrics](docs/dashboard.png)
 
@@ -25,7 +25,9 @@ For a portable QEMU installation, set `OMNIOS_QEMU_DIR` to the directory contain
 
 ## Build the Windows installer
 
-For native development, install the Windows Rust toolchain, C++ build tools and WebView2. `npm.cmd run sidecar` packages the Python service into a standalone executable. `npm.cmd run desktop:dev` launches the development desktop window. `npm.cmd run desktop:build` creates a Windows installer. The packaged app includes its Python runtime. The virtualization engine is installed separately on the host. [Tauri Windows build prerequisites](https://v2.tauri.app/start/prerequisites/)
+For native development, install the Windows Rust toolchain, C++ build tools and WebView2. `npm.cmd run sidecar` packages the Python service into a standalone executable. `npm.cmd run desktop:dev` launches the development desktop window. [Tauri Windows build prerequisites](https://v2.tauri.app/start/prerequisites/)
+
+For the x64 installer, install [7-Zip](https://www.7-zip.org/) or set `OMNIOS_7ZIP` to the absolute path of `7z.exe`. Run `npm.cmd run desktop:build`. The build downloads the pinned QEMU distribution and Alpine ISO into `.omnios-dev/package/downloads`, verifies both hashes and stages the required Windows tools and firmware. It rechecks the cached files on subsequent builds. The installer puts the runtime and ISO alongside the service and removes those files on uninstall. Stop active VMs before upgrading.
 
 The original development workspace includes an alternative LLVM toolchain under `.omnios-dev/toolchain`. For that workspace only, use these PowerShell settings to reproduce the local build.
 
@@ -36,14 +38,15 @@ $env:CARGO_HOME = Join-Path $toolsRoot 'cargo'
 $env:RUSTUP_TOOLCHAIN = 'stable-x86_64-pc-windows-gnullvm'
 $env:PATH = (Join-Path $env:CARGO_HOME 'bin') + ';' + (Join-Path $toolsRoot 'llvm-mingw-20261215-ucrt-x86_64/bin') + ';' + $env:PATH
 $env:CARGO_BUILD_JOBS = '6'
+$env:OMNIOS_7ZIP = 'C:\Program Files\NVIDIA Corporation\NVIDIA App\7z.exe'
 npm.cmd run desktop:build
 ```
 
-The Windows build writes the installer under `src-tauri/target/release/bundle/nsis`. Its payload was extracted and launched in an isolated WebView2 profile. The desktop dashboard connected to the authenticated packaged service and navigation opened the environment manager.
+The Windows build writes the installer under `src-tauri/target/release/bundle/nsis`. The 0.1.1 installer payload was extracted into a clean directory and launched with a separate WebView2 profile. **Start Alpine Linux** used the bundled QEMU binary and verified ISO to boot to the Alpine login prompt without a QEMU path override.
 
 ## First session
 
-1. Open **Create Environment**. Download the pinned Alpine Linux installer or import a local x86-64 Linux ISO with its publisher's SHA-256 digest.
+1. Open **Create Environment**. Select the included Alpine Linux installer, download it in development mode or import an x86-64 Linux ISO with its publisher's SHA-256 digest.
 2. Choose an available engine, review the recommended CPU, memory and disk allocation, and create the VM. Start it and complete Linux installation inside its console.
 3. Shut down the guest, eject the installer, and boot from the virtual disk. Create a named snapshot while the guest is stopped.
 4. Configure a guest test account with OpenSSH. In **Cross-Platform Testing**, select a project or HTTPS repository, a runner and the guests. Compare their logged outcomes and export a Markdown report.
@@ -100,6 +103,6 @@ The development host runs Windows 11 x64 on an AMD Ryzen 7 7445HS with 6 physica
 | 4 | Local diagnoses and schema-validated, opt-in cloud analysis | Live local diagnosis in the browser, provider success and error paths exercised with test fixtures |
 | 5 | Engine-backed offline snapshots, host and VM metrics, automated verification and packaging | Snapshot creation, restore and deletion with both engines. The packaged service reconnected to a live QEMU guest after service restart. |
 
-The default backend suite passed 22 checks. Five additional opt-in cases require a native engine or prepared SSH guest. The four runner cases were executed against a live VM, and the storage case was executed separately with each engine. All five Playwright tests passed in Edge.
+The default backend suite passed 24 checks. Five additional opt-in cases require a native engine or prepared SSH guest. The four runner cases were executed against a live VM, and the storage case was executed separately with each engine. All five Playwright tests passed in Edge.
 
 The MVP targets x86-64 Linux guests. Guests require a one-time OS installation and SSH setup. Additional guest families, unattended provisioning, signed distribution and authenticated private Git remotes are future work. Live cloud output requires a configured provider account.

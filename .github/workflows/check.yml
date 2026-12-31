@@ -31,6 +31,21 @@ jobs:
       - run: .\.venv\Scripts\python.exe -m pip install -r backend/requirements-dev.txt
       - run: npm ci
       - run: npm run desktop:build
+      - name: Verify offline installer contents
+        shell: pwsh
+        run: |
+          $installer = Get-Item src-tauri/target/release/bundle/nsis/*-setup.exe
+          $folder = Join-Path $env:RUNNER_TEMP 'omnios-installer'
+          7z x $installer.FullName "-o$folder" -y -bso0
+          if ($LASTEXITCODE -ne 0) { throw "Installer extraction failed" }
+          & "$folder/qemu/qemu-system-x86_64.exe" --version
+          if ($LASTEXITCODE -ne 0) { throw "Emulator failed to start" }
+          & "$folder/qemu/qemu-img.exe" --version
+          if ($LASTEXITCODE -ne 0) { throw "Disk tool failed to start" }
+          if (!(Test-Path "$folder/qemu/share/bios-256k.bin")) { throw "Missing PC firmware" }
+          $iso = Get-Item "$folder/media/*.iso"
+          $expected = .\.venv\Scripts\python.exe -c "from backend.omnios.vm_images import CATALOG; print(CATALOG[0]['sha256'])"
+          if ((Get-FileHash $iso.FullName).Hash -ne $expected) { throw "Wrong bundled ISO" }
       - uses: actions/upload-artifact@v4
         with:
           name: OmniOS-Windows-x64

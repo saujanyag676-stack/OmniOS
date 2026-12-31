@@ -132,6 +132,8 @@ def _engine_checks(epoch):
     for driver in DRIVERS.values():
         available = SUPPORTED and driver.installed()
         detail = "Installed on this host." if available else driver.instructions
+        if available and driver.key == "qemu" and driver.bundled():
+            detail = "Included with OmniOS. Windows Hypervisor Platform accelerates guests when available."
         if available and driver.key == "virtualbox":
             try:
                 driver.cli("list", "systemproperties", timeout=8)

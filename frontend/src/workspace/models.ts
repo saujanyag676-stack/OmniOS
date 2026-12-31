@@ -40,6 +40,7 @@ export type ImageItem = {
 }
 export type CatalogItem = Pick<ImageItem, 'id' | 'name' | 'sha256'> & {
   url: string
+  bundled: boolean
 }
 export type Snapshot = {
   id: string

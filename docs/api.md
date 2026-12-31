@@ -13,6 +13,7 @@ Invoke-WebRequest -Uri http://127.0.0.1:5173/api/openapi.json -Headers @{'X-Omni
 | `GET /health`, `GET /host` | Service version, host metrics, engine availability and allocation limits |
 | `GET /telemetry` | Up to five minutes of real CPU and memory samples and recent failed operations |
 | `GET /images`, `GET /images/catalog` | Verified local installers and official download catalog |
+| `POST /images/bundled` | Verify and import an installer included in the Windows package by catalog ID |
 | `POST /images/import`, `POST /images/download`, `GET /images/download/{id}` | Validate a local ISO or start and monitor a catalog download |
 | `GET /environments`, `POST /environments` | List guests or create a virtual disk and engine configuration |
 | `POST /environments/{id}/{action}` | Start, stop, restart, open the console or change installer attachment |

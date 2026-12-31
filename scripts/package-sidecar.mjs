@@ -22,6 +22,23 @@ if (!triple)
   )
 const work = join(root, '.omnios-dev', 'package')
 mkdirSync(work, { recursive: true })
+const desktop = process.argv.includes('--desktop')
+const windows =
+  triple === 'x86_64-pc-windows-msvc' ||
+  triple === 'x86_64-pc-windows-gnullvm' ||
+  triple === 'x86_64-pc-windows-gnu'
+if (desktop && windows) {
+  const runtime = spawnSync(
+    python,
+    [join(root, 'scripts', 'package-runtime.py'), work],
+    {
+      cwd: root,
+      env: { ...process.env, PYTHONPATH: join(root, 'backend') },
+      stdio: 'inherit',
+    },
+  )
+  if (runtime.status !== 0) process.exit(runtime.status || 1)
+}
 const bundle = spawnSync(
   python,
   [
@@ -56,24 +73,47 @@ copyFileSync(
   join(out, 'omnios-service-' + triple + suffix),
 )
 
-if (process.argv.includes('--desktop')) {
+if (desktop) {
   const cli = join(root, 'node_modules', '@tauri-apps', 'cli', 'tauri.js')
   function tauri(...args) {
-    const result = spawnSync(process.execPath, [cli, ...args], { cwd: root, stdio: 'inherit' })
+    const result = spawnSync(process.execPath, [cli, ...args], {
+      cwd: root,
+      stdio: 'inherit',
+    })
     if (result.status !== 0) process.exit(result.status || 1)
   }
 
-  if (triple.endsWith('-windows-gnullvm')) {
-    // Tauri's NSIS auto-inclusion of the WebView2 loader only matches "-gnu".
+  if (windows) {
     tauri('build', '--no-bundle')
-    const metadata = spawnSync(
-      'cargo',
-      ['metadata', '--no-deps', '--format-version', '1', '--manifest-path', join(root, 'src-tauri', 'Cargo.toml')],
-      { cwd: root, encoding: 'utf8' },
-    )
-    if (metadata.status !== 0) throw new Error('Could not locate the native release directory.')
-    const loader = resolve(JSON.parse(metadata.stdout).target_directory, 'release', 'WebView2Loader.dll')
-    tauri('bundle', '--config', JSON.stringify({ bundle: { resources: { [loader]: 'WebView2Loader.dll' } } }))
+    const resources = {
+      [join(work, 'runtime', 'qemu')]: 'qemu/',
+      [join(work, 'runtime', 'media')]: 'media/',
+      [join(work, 'runtime', 'third-party.md')]: 'third-party.md',
+    }
+    if (triple.endsWith('-windows-gnullvm')) {
+      // Tauri's NSIS auto-inclusion of the WebView2 loader only matches "-gnu".
+      const metadata = spawnSync(
+        'cargo',
+        [
+          'metadata',
+          '--no-deps',
+          '--format-version',
+          '1',
+          '--manifest-path',
+          join(root, 'src-tauri', 'Cargo.toml'),
+        ],
+        { cwd: root, encoding: 'utf8' },
+      )
+      if (metadata.status !== 0)
+        throw new Error('Could not locate the native release directory.')
+      const loader = resolve(
+        JSON.parse(metadata.stdout).target_directory,
+        'release',
+        'WebView2Loader.dll',
+      )
+      resources[loader] = 'WebView2Loader.dll'
+    }
+    tauri('bundle', '--config', JSON.stringify({ bundle: { resources } }))
   } else {
     tauri('build')
   }

@@ -38,7 +38,7 @@ def create_app(token: str) -> FastAPI:
         with suppress(asyncio.CancelledError):
             await task
 
-    app = FastAPI(title="OmniOS Workspace API", version="0.1.0", lifespan=lifetime,
+    app = FastAPI(title="OmniOS Workspace API", version="0.1.1", lifespan=lifetime,
                   openapi_url="/api/openapi.json", docs_url=None, redoc_url=None)
 
     @app.middleware("http")

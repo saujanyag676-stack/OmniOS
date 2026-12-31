@@ -1,10 +1,11 @@
 import hashlib
+import os
 import uuid
 
 import pytest
 from fastapi import HTTPException
 
-from omnios import engine, vm_images
+from omnios import engine, vm_drivers, vm_images
 from omnios.vm_drivers import Qemu
 from omnios.vm_store import record, save_json, vm_dir
 
@@ -39,6 +40,41 @@ def test_images_require_valid_digest_and_container(tmp_path):
 def test_unsafe_ids_never_escape_library():
     with pytest.raises(HTTPException):
         engine.get_environment("../images")
+
+
+def test_packaged_qemu_pair_and_override(monkeypatch, tmp_path):
+    packaged = tmp_path / "OmniOS" / "qemu"
+    override = tmp_path / "external"
+    monkeypatch.setattr(vm_drivers, "bundled_path", lambda name: packaged)
+    monkeypatch.setenv("OMNIOS_QEMU_DIR", str(override))
+    suffix = ".exe" if os.name == "nt" else ""
+    for directory in (packaged, override):
+        directory.mkdir(parents=True)
+        (directory / ("qemu-system-x86_64" + suffix)).touch()
+    (packaged / ("qemu-img" + suffix)).touch()
+    assert Qemu().bundled()
+    assert vm_drivers.executable("qemu-system-x86_64") == str(packaged / ("qemu-system-x86_64" + suffix))
+    (override / ("qemu-img" + suffix)).touch()
+    assert not Qemu().bundled()
+    assert vm_drivers.executable("qemu-img") == str(override / ("qemu-img" + suffix))
+
+
+def test_bundled_installer_requires_pinned_checksum(tmp_path, monkeypatch):
+    path, digest = iso(tmp_path)
+    monkeypatch.setattr(vm_images, "bundled_path", lambda name: path)
+    item = {**vm_images.CATALOG[0], "sha256": digest}
+    monkeypatch.setattr(vm_images, "CATALOG", [item])
+    request = vm_images.DownloadImage(catalog_id=item["id"])
+    assert vm_images.catalog()[0]["bundled"]
+    path.write_bytes(b"tampered")
+    with pytest.raises(HTTPException, match="SHA-256 mismatch"):
+        vm_images.import_bundled(request)
+    assert vm_images.images() == []
+    iso(tmp_path)
+    assert vm_images.import_bundled(request)["id"] == digest
+    path.unlink()
+    assert not vm_images.catalog()[0]["bundled"]
+    assert vm_images.read_image(digest)["id"] == digest
 
 
 def test_disk_commitments_include_stopped_environments(monkeypatch):
