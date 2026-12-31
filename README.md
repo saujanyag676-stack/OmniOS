@@ -2,7 +2,7 @@
 
 A Windows desktop workspace for comparing websites across platforms, running Linux virtual machines and analyzing errors with local AI.
 
-**[Download OmniOS 0.2.1 for Windows x64](https://github.com/saujanyag676-stack/OmniOS/releases/download/v0.2.1/OmniOS-0.2.1-Windows-x64-setup.exe)** · [SHA-256 checksum](https://github.com/saujanyag676-stack/OmniOS/releases/download/v0.2.1/SHA256SUMS.txt) · [Release notes](https://github.com/saujanyag676-stack/OmniOS/releases/tag/v0.2.1)
+**[Download OmniOS 0.2.2 for Windows x64](https://github.com/saujanyag676-stack/OmniOS/releases/download/v0.2.2/OmniOS-0.2.2-Windows-x64-setup.exe)** · [SHA-256 checksum](https://github.com/saujanyag676-stack/OmniOS/releases/download/v0.2.2/SHA256SUMS.txt) · [Release notes](https://github.com/saujanyag676-stack/OmniOS/releases/tag/v0.2.2)
 
 ## Test a website
 
