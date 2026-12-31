@@ -1,24 +1,86 @@
 # OmniOS
 
-A Windows desktop workspace for comparing websites across platforms, running Linux virtual machines and analyzing errors with local AI.
+**Compare a website across three platforms, run Linux guests and investigate errors from a Windows PC.**
 
-**[Download OmniOS 0.2.2 for Windows x64](https://github.com/saujanyag676-stack/OmniOS/releases/download/v0.2.2/OmniOS-0.2.2-Windows-x64-setup.exe)** · [SHA-256 checksum](https://github.com/saujanyag676-stack/OmniOS/releases/download/v0.2.2/SHA256SUMS.txt) · [Release notes](https://github.com/saujanyag676-stack/OmniOS/releases/tag/v0.2.2)
+[Download OmniOS 0.2.2 for Windows x64](https://github.com/saujanyag676-stack/OmniOS/releases/download/v0.2.2/OmniOS-0.2.2-Windows-x64-setup.exe) · [Download page](https://saujanyag676-stack.github.io/OmniOS/) · [Release notes](https://github.com/saujanyag676-stack/OmniOS/releases/tag/v0.2.2) · [SHA-256](https://github.com/saujanyag676-stack/OmniOS/releases/download/v0.2.2/SHA256SUMS.txt)
+
+A developer with one operating system can miss browser-specific layout errors and environment-dependent failures. OmniOS brings together two workflows. Website Testing compares a page in local and remote browsers. Cross-Platform Testing runs a project in prepared Linux VMs over SSH. Both appear in the same desktop workspace.
+
+[Watch the 58-second walkthrough](https://saujanyag676-stack.github.io/OmniOS/demo/) · [View the three-platform workflow](https://github.com/saujanyag676-stack/OmniOS/actions/runs/52975128616)
+
+![OmniOS dashboard with live host metrics, two Alpine environments and a saved website test](docs/showcase/dashboard.png)
+
+## Install on Windows
+
+1. Stop active guests and close OmniOS before upgrading. Download the Windows x64 installer from the release above.
+2. Compare its digest with the release checksum using PowerShell.
+
+   ```powershell
+   Get-FileHash -Algorithm SHA256 .\OmniOS-0.2.2-Windows-x64-setup.exe
+   ```
+
+3. Run the matching EXE and open OmniOS. The installer is unsigned, so Windows may show a reputation warning. It installs for the current user. The default data directory is `%LOCALAPPDATA%\OmniOS`.
+
+| Component | Requirement |
+| --- | --- |
+| Desktop | Windows x64 with WebView2. Tested on Windows 11 x64. |
+| Website checks | Microsoft Edge for local tests. GitHub CLI, network access and a writable public repository with the OmniOS workflow for remote tests. |
+| Linux VMs | Disk and RAM for the guest. QEMU 11.2.0 and Alpine Linux 3.23.8 are included. VirtualBox 7.x requires separate installation and drivers. |
+| Local AI | About 1.15 GB for a one-time download. The service checks for 2 GiB of available memory before inference. |
+| Guest project tests | Installed x86-64 Linux, OpenSSH with SFTP, a test account, a verified host fingerprint and the selected runtime. |
 
 ## Test a website
 
-Open **Website Testing** and enter a URL. Windows uses local Microsoft Edge, including for localhost. Ubuntu Chrome and macOS WebKit run on standard GitHub Actions runners. For those targets, sign in with GitHub CLI, select a public OmniOS repository you can write to, and confirm public sharing. Compare the screenshots, HTTP responses, run times and browser errors in one report. [Setup and privacy guide](docs/websites.md) · [Verified GitHub run](https://github.com/saujanyag676-stack/OmniOS/actions/runs/52960217675)
+Open **Website Testing**, enter a URL and choose a viewport. Windows Edge can check localhost. For Ubuntu Chrome and macOS WebKit, sign in with GitHub CLI and use a public fork with Actions enabled. Use a public HTTPS page you have permission to test. Remote inputs, screenshots and logs can be public.
 
-![OmniOS comparison of a real website on Windows, Ubuntu and macOS](docs/website-comparison.png)
+The page check records HTTP status, expected text, page exceptions, horizontal overflow and a screenshot. The duration includes browser startup and capture. **Export report** becomes available once every selected target finishes, GitHub confirms completion when applicable and the promised screenshots are saved. The ZIP contains JSON and PNG files.
+
+![Saved comparison of the OmniOS landing page using Edge, Chrome and WebKit](docs/showcase/website-testing.png)
+
+[Website testing guide](docs/websites.md) · [Run and export logic](backend/omnios/websites.py)
 
 ## Run a Linux VM
 
-The unsigned installer includes QEMU 11.2.0, the Python service and the Alpine Linux 3.23.8 installer. Open OmniOS and select **Create Environment → Start Alpine Linux** to boot a live guest with recommended resources. Choose **Use included image** to customize the VM. [First VM setup](docs/virtualization.md) · [Third-party components](docs/third-party.md)
+Choose **Create Environment → Start Alpine Linux** for a live guest. For a custom allocation, select **Use included image** or import an x86-64 Linux ISO with its publisher's SHA-256. Install Linux on the guest disk to retain changes. After shutdown, eject the installer and boot from disk.
 
-![OmniOS dashboard showing live Windows host metrics](docs/dashboard.png)
+Snapshots require a stopped VM. The guest must handle an ACPI power event for shutdown or restart. In Alpine, start the power service as root with `rc-service acpid start` for the current session.
+
+![The environment library with a stopped Alpine guest and a running Alpine guest](docs/showcase/environments.png)
+
+[VM setup](docs/virtualization.md) · [Create Environment](docs/showcase/create-environment.png) · [Guest console](docs/showcase/guest-console.png) · [Snapshots](docs/showcase/snapshots.png) · [Resource Monitor](docs/showcase/resource-monitor.png) · [Component notices](docs/third-party.md)
+
+## Test a project
+
+Configure a regular SSH account on an installed guest. In **Cross-Platform Testing**, select a local directory or public HTTPS repository, the test runner and one or more guests. Verify the SSH host-key fingerprint in the guest console. The service runs Python, Node.js, CLI or shell tests in the guest and exports a Markdown report with exit codes and logs.
+
+[Project testing and SSH setup](docs/testing.md) · [Test configuration screenshot](docs/showcase/cross-platform-testing.png)
+
+## Analyze an error
+
+**Quick checks** matches common failure signatures. For a model diagnosis, choose **AI Assistant → Local AI → Download model**. After setup, Qwen2.5 1.5B Instruct runs on your CPU via llama.cpp. Paste a log or choose a saved test run. The local model needs no API key. Verify suggested causes against your environment.
+
+**Cloud AI** is optional. It sends selected excerpts to OpenAI when explicitly chosen and requires `OMNIOS_LLM_API_KEY`. Review inputs before sending them.
+
+![Local AI suggests checking PyYAML after a missing yaml module error](docs/showcase/ai-diagnostics.png)
+
+## Architecture and technology
+
+![Tauri desktop, private FastAPI service, VM adapters, guest tests, browser checks and local model](docs/showcase/architecture-diagram.png)
+
+| Layer | Technology and responsibility |
+| --- | --- |
+| Desktop | Tauri and Rust supervise a Python sidecar. React and TypeScript render the UI, with Vite for development. |
+| Local API | FastAPI and Uvicorn on an assigned loopback port. A fresh session token authenticates each launch. |
+| Runtime | QEMU, VirtualBox, psutil, local metadata and SQLite histories. |
+| Testing | Playwright, GitHub CLI and Actions for websites. Paramiko over pinned SSH for project tests. |
+| Diagnosis | Pattern matching, local llama.cpp inference and optional OpenAI structured output. |
+| Packaging and checks | PyInstaller, NSIS, pytest and Playwright. |
+
+[Architecture notes](docs/architecture.md) · [Local API reference](docs/api.md)
 
 ## Run from source
 
-Install Node.js 22 or later and Python 3.12 or 3.13. From PowerShell in the project directory, run these commands and open the local address printed by Vite. If the Python launcher is unavailable, use the path to your Python executable in place of `py -3.13`.
+Use Node.js 22 or later and Python 3.12 or 3.13. Start the development workspace in PowerShell.
 
 ```powershell
 py -3.13 -m venv .venv
@@ -27,45 +89,9 @@ npm.cmd ci
 npm.cmd run dev
 ```
 
-This starts both React and the private Python service. Development data stays in `.omnios-dev/data`. The installed desktop app uses `%LOCALAPPDATA%\OmniOS`. Set `OMNIOS_DATA_DIR` before launch to select a specific library. Use **Settings** to check engine availability and switch themes.
+The development server launches the local service and stores data under `.omnios-dev/data`. To use a different library, set `OMNIOS_DATA_DIR` before starting the app. For development VMs, install QEMU or VirtualBox separately. Set `OMNIOS_QEMU_DIR` to the directory containing both QEMU executables for a portable installation.
 
-For a portable QEMU installation, set `OMNIOS_QEMU_DIR` to the directory containing `qemu-system-x86_64.exe` and `qemu-img.exe` before launching OmniOS. The original development workspace includes a verified copy at `target/verification/qemu/native` and an Alpine ISO at `target/verification/media`. A fresh checkout requires a separate engine installation.
-
-## Build the Windows installer
-
-For native development, install the Windows Rust toolchain, C++ build tools and WebView2. `npm.cmd run sidecar` packages the Python service into a standalone executable. `npm.cmd run desktop:dev` launches the development desktop window. [Tauri Windows build prerequisites](https://v2.tauri.app/start/prerequisites/)
-
-For the x64 installer, install [7-Zip](https://www.7-zip.org/) or set `OMNIOS_7ZIP` to the absolute path of `7z.exe`. Run `npm.cmd run desktop:build`. The build downloads the pinned QEMU distribution and Alpine ISO into `.omnios-dev/package/downloads`, verifies both hashes and stages the required Windows tools and firmware. It rechecks the cached files on subsequent builds. The installer puts the runtime and ISO alongside the service and removes those files on uninstall. Stop active VMs before upgrading.
-
-The original development workspace includes an alternative LLVM toolchain under `.omnios-dev/toolchain`. For that workspace only, use these PowerShell settings to reproduce the local build.
-
-```powershell
-$toolsRoot = (Resolve-Path '.omnios-dev/toolchain').Path
-$env:RUSTUP_HOME = Join-Path $toolsRoot 'rustup'
-$env:CARGO_HOME = Join-Path $toolsRoot 'cargo'
-$env:RUSTUP_TOOLCHAIN = 'stable-x86_64-pc-windows-gnullvm'
-$env:PATH = (Join-Path $env:CARGO_HOME 'bin') + ';' + (Join-Path $toolsRoot 'llvm-mingw-20261215-ucrt-x86_64/bin') + ';' + $env:PATH
-$env:CARGO_BUILD_JOBS = '6'
-$env:OMNIOS_7ZIP = 'C:\Program Files\NVIDIA Corporation\NVIDIA App\7z.exe'
-npm.cmd run desktop:build
-```
-
-The Windows build writes the installer under `src-tauri/target/release/bundle/nsis`. The 0.1.1 installer payload was extracted into a clean directory and launched with a separate WebView2 profile. **Start Alpine Linux** used the bundled QEMU binary and verified ISO to boot to the Alpine login prompt without a QEMU path override.
-
-## First session
-
-1. Open **Create Environment**. Select the included Alpine Linux installer, download it in development mode or import an x86-64 Linux ISO with its publisher's SHA-256 digest.
-2. Choose an available engine, review the recommended CPU, memory and disk allocation, and create the VM. Start it and complete Linux installation inside its console.
-3. Shut down the guest, eject the installer, and boot from the virtual disk. Create a named snapshot while the guest is stopped.
-4. Configure a guest test account with OpenSSH. In **Cross-Platform Testing**, select a project or HTTPS repository, a runner and the guests. Compare their logged outcomes and export a Markdown report.
-5. Open **AI Assistant** with a failed run or pasted log. **Quick checks** works immediately. For offline model analysis, select **Local AI** and download the model once (about 1.15 GB). No API key is needed. **Cloud AI** requires `OMNIOS_LLM_API_KEY` and explicit selection.
-
-| Guide | Contents |
-| --- | --- |
-| [Virtual machines](docs/virtualization.md) | Host compatibility, Linux installation, console access, shutdown and snapshots |
-| [Guest testing and AI](docs/testing.md) | SSH setup, runner arguments, test reports and cloud analysis |
-| [Architecture](docs/architecture.md) | Component diagram, process boundary and engineering decisions |
-| [Local API](docs/api.md) | Authentication, endpoint groups and live OpenAPI schema |
+For a native desktop build, install Rust, C++ build tools, WebView2 and 7-Zip. Set `OMNIOS_7ZIP` to the path of `7z.exe` if it is outside PATH. Run `npm.cmd run desktop:build`. The build verifies the QEMU package and Alpine ISO, then writes the NSIS installer under `src-tauri/target/release/bundle/nsis`. [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/)
 
 ## Verification
 
@@ -75,42 +101,17 @@ npm.cmd run build
 npm.cmd run test:e2e
 ```
 
-Playwright uses the installed Microsoft Edge browser on Windows and Chromium on Linux. On Linux, install the browser with `npx playwright install --with-deps chromium`. The browser suite launches its own local service and a temporary data directory. The optional Docker guest fixture and real-VM checks are documented in the guest testing guide.
+The 0.2.2 local release check passed 40 backend tests and eight browser tests. Five opt-in engine and SSH cases require additional infrastructure. The [GitHub workflow](https://github.com/saujanyag676-stack/OmniOS/actions/runs/52990019440) also runs a Linux SSH fixture and verifies the Windows installer payload.
 
-## Development roadmap
+## Current limits and roadmap
 
-1. Connect a React and TypeScript dashboard to a loopback FastAPI service. Give each Tauri session its own credentials.
-2. Detect host resources and virtualization engines. Create Linux VMs from verified installation media and control their real lifecycle.
-3. Run repeatable project tests inside selected guests and retain comparable results and logs.
-4. Explain failures locally and optionally send selected logs to a structured-output language model.
-5. Add engine-backed snapshots, host monitoring, automated checks and a Windows packaging workflow.
+- Guests are x86-64 Linux. The browser matrix uses macOS WebKit, a Playwright build. It does not provide a macOS desktop or a Safari session.
+- The website probe checks one page at a time. Hosted runners can queue or be cancelled. Public workflow artifacts expire after two days.
+- VirtualBox can briefly retain a lock after shutdown. Local AI suggestions need review. Cloud AI depends on provider access.
+- Possible next steps include clearer cancellation messages, recovery after transient VM locks, a native completion event and signed Windows distribution. These are proposals.
 
-## Workspace
+## Contributions and license
 
-```text
-frontend/           React, TypeScript, Vite, Tailwind and Playwright
-backend/omnios/     FastAPI, VM adapters, resource sampling, test runs and analysis
-backend/tests/      API, service and adapter checks
-src-tauri/          Desktop lifecycle, private API session and installer configuration
-scripts/            Local launch and packaging entry points
-docs/               Architecture, guest setup and operating guides
-.github/workflows/  Build and test automation
-```
+Report a reproducible problem or propose an improvement in [GitHub Issues](https://github.com/saujanyag676-stack/OmniOS/issues). See [Contributing](CONTRIBUTING.md) for development and verification.
 
-## Host preflight
-
-The development host runs Windows 11 x64 on an AMD Ryzen 7 7445HS with 6 physical cores, 12 logical processors and 15.2 GiB of usable RAM. The initial scan found about 106 GiB of free storage, VirtualBox 7.2.8, Node.js 24 and Python 3.13. VirtualBox reported hardware virtualization support and booted an Alpine x86-64 guest. The application measures available memory and disk space again before allocating resources.
-
-## Verified milestones and remaining scope
-
-| Phase | Working milestone | Verification |
-| --- | --- | --- |
-| 1 | Eight connected workspace views, desktop shell, light and dark themes | TypeScript build and live browser navigation |
-| 2 | Verified installer library, recommended allocations, VM lifecycle and native consoles | Booted the catalog Alpine installer with QEMU 11.2.0 and VirtualBox 7.2.8 on this Windows host |
-| 3 | Python, Node, CLI and shell-script runners over pinned SSH | Ran all four on Alpine, including a deliberate failure with exit code 17 and a Markdown report |
-| 4 | Quick checks, offline Qwen2.5 analysis and optional cloud AI | Verified local model inference in the Windows desktop app. Cloud success and error paths were exercised with test fixtures. |
-| 5 | Engine-backed offline snapshots, host and VM metrics, automated verification and packaging | Snapshot creation, restore and deletion with both engines. The packaged service reconnected to a live QEMU guest after service restart. |
-
-The default backend suite passed 40 checks. Five additional opt-in cases require a native engine or prepared SSH guest. The four runner cases were executed against a live VM, and the storage case was executed separately with each engine. All eight Playwright tests passed in Edge, including a localhost website check and report export. The export regression check covers both unfinished targets and delayed workflow confirmation.
-
-The MVP targets x86-64 Linux guests. Guests require a one-time OS installation and SSH setup. Additional guest families, unattended provisioning, signed distribution and authenticated private Git remotes are future work. Live cloud output requires a configured provider account.
+The project has no published license yet. Discuss code contributions and reuse with the maintainer first. The [third-party notices](docs/third-party.md) cover bundled components separately.

@@ -1,0 +1,49 @@
+WEBVTT
+
+1
+00:00:00.000 --> 00:00:05.000
+Only a Windows PC? How do you check macOS?
+
+2
+00:00:05.000 --> 00:00:10.000
+Dashboard · Two Linux environments and a saved website test.
+
+3
+00:00:10.000 --> 00:00:15.000
+Live host activity and recent results in one place.
+
+4
+00:00:15.000 --> 00:00:19.000
+Start Alpine Linux from the bundled installer.
+
+5
+00:00:19.000 --> 00:00:25.000
+One running guest. One stopped guest with a snapshot.
+
+6
+00:00:25.000 --> 00:00:30.000
+QEMU console · Alpine Linux reaches its login prompt.
+
+7
+00:00:30.000 --> 00:00:35.000
+Resource Monitor · CPU, memory and storage on the Windows host.
+
+8
+00:00:35.000 --> 00:00:40.000
+Compare allocated RAM with resident memory.
+
+9
+00:00:40.000 --> 00:00:45.000
+Edge on Windows, Chrome on Ubuntu and WebKit on macOS.
+
+10
+00:00:45.000 --> 00:00:47.000
+Paste a Python error and choose Local AI.
+
+11
+00:00:47.000 --> 00:00:50.000
+The model suggests checking PyYAML. Verify before installing.
+
+12
+00:00:50.000 --> 00:00:58.000
+Try OmniOS 0.2.2 at github.com/saujanyag676-stack/OmniOS

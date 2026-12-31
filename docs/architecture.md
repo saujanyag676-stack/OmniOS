@@ -16,6 +16,7 @@ flowchart LR
     Actions --> WebKit[macOS WebKit]
     Runner -->|pinned SSH on loopback| VM[Linux guests]
     API --> Assistant[Log analysis]
+    Assistant -->|offline inference| Local[Qwen2.5 via llama.cpp]
     Assistant -->|explicit cloud analysis| LLM[LLM API]
 ```
 
@@ -42,7 +43,7 @@ The desktop checks the workflow identity, run ID, platform and archive size befo
 | Use offline snapshots | Capturing and restoring a stopped guest avoids changing an active filesystem behind the engine's back. Snapshots depend on their parent virtual disk. |
 | Keep hard resource checks in the service | Both UI submissions and direct API calls go through the same allocation checks. The service recalculates host budgets when a guest starts. |
 | Pin SSH host identities | Guest test execution uses a dedicated account, loopback forwarding, and the fingerprint checked inside the VM console. Project code and install hooks run in the selected guest. |
-| Provide local and opt-in cloud diagnostics | Local pattern matching offers immediate checks without credentials. The provider integration receives a bounded excerpt, scrubs common credential patterns and validates its JSON response. |
+| Provide quick checks, offline inference and opt-in cloud diagnostics | Quick checks use log patterns. Local AI validates the model and CPU runtime before inference and keeps the analysis on the host. Cloud AI sends a bounded excerpt only when selected. The service masks common credential patterns and validates both model responses. |
 
 ## Supported boundaries
 
