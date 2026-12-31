@@ -39,7 +39,7 @@ jobs:
       matrix:
         include:
           - target: ubuntu
-            os: ubuntu-latest
+            os: ubuntu-24.04
             browser: chromium
           - target: macos
             os: macos-latest
@@ -67,7 +67,7 @@ jobs:
           OMNIOS_TARGET: ${{ matrix.target }}
         run: python -m omnios.webcheck
       - uses: actions/upload-artifact@v4
-        if: always() && env.SELECTED == 'true'
+        if: always() && env.SELECTED == 'true' && hashFiles('website-result/result.json') != ''
         with:
           name: omnios-${{ inputs.run_id }}-${{ matrix.target }}
           path: website-result/
