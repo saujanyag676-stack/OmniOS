@@ -250,7 +250,7 @@ export default function App() {
           </div>
           <div className="version">
             <span>OmniOS Desktop</span>
-            <code>v0.2.1</code>
+            <code>v0.2.2</code>
           </div>
         </div>
       </aside>

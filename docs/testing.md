@@ -42,7 +42,11 @@ The guest test account runs the selected project with its normal permissions. Th
 
 ## Understand errors
 
-**AI Assistant** accepts pasted text or a saved run. Local mode identifies known signatures and offers targeted checks. To enable the OpenAI integration, set `OMNIOS_LLM_API_KEY` in the backend process environment before starting OmniOS. Set `OMNIOS_LLM_MODEL` to override the default `gpt-4o-mini` with a chat model supporting strict JSON Schema output. The model checkbox sends the selected log excerpt and environment outcomes to OpenAI. Review logs for confidential data before enabling it. The service masks common credential patterns and validates the returned diagnosis. Verify potential causes against the proposed tests. [Structured outputs](https://developers.openai.com/api/docs/guides/structured-outputs)
+**AI Assistant** accepts pasted text or a saved run. **Quick checks** identifies known signatures and offers targeted tests immediately.
+
+Choose **Local AI** and select **Download model** once on Windows or Linux x64. OmniOS verifies the SHA-256 of the [Qwen2.5 1.5B Instruct model](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF) and the [llama.cpp CPU runtime](https://github.com/ggml-org/llama.cpp/releases/tag/b13865). The download is about 1.15 GB. Keep OmniOS open during setup. After setup, analysis needs about 2 GB of available memory and runs offline without an API key. It uses the last 6,000 characters of the redacted input. Review the proposed causes and tests against the original evidence.
+
+**Cloud AI** sends the selected log excerpt and environment outcomes to OpenAI. To enable it, set `OMNIOS_LLM_API_KEY` in the backend process environment before starting OmniOS. Set `OMNIOS_LLM_MODEL` to override the default `gpt-4o-mini` with a chat model supporting strict JSON Schema output. Review logs for confidential data before enabling it. [Structured outputs](https://developers.openai.com/api/docs/guides/structured-outputs)
 
 ## Verify real guest execution
 

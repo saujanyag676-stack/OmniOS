@@ -1,6 +1,6 @@
 # OmniOS
 
-A Windows desktop workspace for comparing websites across platforms, running Linux virtual machines and testing projects in isolated guests.
+A Windows desktop workspace for comparing websites across platforms, running Linux virtual machines and analyzing errors with local AI.
 
 **[Download OmniOS 0.2.1 for Windows x64](https://github.com/saujanyag676-stack/OmniOS/releases/download/v0.2.1/OmniOS-0.2.1-Windows-x64-setup.exe)** · [SHA-256 checksum](https://github.com/saujanyag676-stack/OmniOS/releases/download/v0.2.1/SHA256SUMS.txt) · [Release notes](https://github.com/saujanyag676-stack/OmniOS/releases/tag/v0.2.1)
 
@@ -58,7 +58,7 @@ The Windows build writes the installer under `src-tauri/target/release/bundle/ns
 2. Choose an available engine, review the recommended CPU, memory and disk allocation, and create the VM. Start it and complete Linux installation inside its console.
 3. Shut down the guest, eject the installer, and boot from the virtual disk. Create a named snapshot while the guest is stopped.
 4. Configure a guest test account with OpenSSH. In **Cross-Platform Testing**, select a project or HTTPS repository, a runner and the guests. Compare their logged outcomes and export a Markdown report.
-5. Open **AI Assistant** with a failed run or pasted log. Local analysis works immediately. Cloud analysis requires a backend `OMNIOS_LLM_API_KEY` and explicit selection in the assistant.
+5. Open **AI Assistant** with a failed run or pasted log. **Quick checks** works immediately. For offline model analysis, select **Local AI** and download the model once (about 1.15 GB). No API key is needed. **Cloud AI** requires `OMNIOS_LLM_API_KEY` and explicit selection.
 
 | Guide | Contents |
 | --- | --- |
@@ -108,9 +108,9 @@ The development host runs Windows 11 x64 on an AMD Ryzen 7 7445HS with 6 physica
 | 1 | Eight connected workspace views, desktop shell, light and dark themes | TypeScript build and live browser navigation |
 | 2 | Verified installer library, recommended allocations, VM lifecycle and native consoles | Booted the catalog Alpine installer with QEMU 11.2.0 and VirtualBox 7.2.8 on this Windows host |
 | 3 | Python, Node, CLI and shell-script runners over pinned SSH | Ran all four on Alpine, including a deliberate failure with exit code 17 and a Markdown report |
-| 4 | Local diagnoses and schema-validated, opt-in cloud analysis | Live local diagnosis in the browser, provider success and error paths exercised with test fixtures |
+| 4 | Quick checks, offline Qwen2.5 analysis and optional cloud AI | Verified local model inference in the Windows desktop app. Cloud success and error paths were exercised with test fixtures. |
 | 5 | Engine-backed offline snapshots, host and VM metrics, automated verification and packaging | Snapshot creation, restore and deletion with both engines. The packaged service reconnected to a live QEMU guest after service restart. |
 
-The default backend suite passed 38 checks. Five additional opt-in cases require a native engine or prepared SSH guest. The four runner cases were executed against a live VM, and the storage case was executed separately with each engine. All eight Playwright tests passed in Edge, including a localhost website check and report export. The export regression check covers both unfinished targets and delayed workflow confirmation.
+The default backend suite passed 40 checks. Five additional opt-in cases require a native engine or prepared SSH guest. The four runner cases were executed against a live VM, and the storage case was executed separately with each engine. All eight Playwright tests passed in Edge, including a localhost website check and report export. The export regression check covers both unfinished targets and delayed workflow confirmation.
 
 The MVP targets x86-64 Linux guests. Guests require a one-time OS installation and SSH setup. Additional guest families, unattended provisioning, signed distribution and authenticated private Git remotes are future work. Live cloud output requires a configured provider account.

@@ -10,6 +10,7 @@ import httpx
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
+from . import local_model
 from .testing import get_run
 
 router = APIRouter(prefix="/assistant", tags=["assistant"])
@@ -22,9 +23,12 @@ class AnalysisRequest(BaseModel):
     log: str = Field(default="", max_length=65536)
     run_id: str | None = Field(default=None, max_length=80)
     use_llm: bool = False
+    use_local_model: bool = False
 
     @model_validator(mode="after")
     def check_input(self):
+        if self.use_llm and self.use_local_model:
+            raise ValueError("Select either local AI or cloud AI.")
         if not self.log.strip() and not self.run_id:
             raise ValueError("Paste an error log or select a test run.")
         return self
@@ -45,7 +49,7 @@ class Diagnosis(BaseModel):
 
 
 class Analysis(Diagnosis):
-    source: Literal["local", "llm"]
+    source: Literal["local", "local_model", "llm"]
 
 
 # Each rule links a recognizable diagnostic to a small, testable experiment.
@@ -131,7 +135,13 @@ def _local(log: str, summary: str) -> Analysis:
 @router.get("/status")
 def assistant_status():
     return {"llm_configured": bool(os.environ.get("OMNIOS_LLM_API_KEY", "").strip()),
-            "model": os.environ.get("OMNIOS_LLM_MODEL") or DEFAULT_MODEL}
+            "model": os.environ.get("OMNIOS_LLM_MODEL") or DEFAULT_MODEL,
+            "local_model": local_model.status()}
+
+
+@router.post("/model", status_code=202)
+def install_model():
+    return local_model.start_install()
 
 
 def _provider(log: str) -> Diagnosis:
@@ -172,6 +182,12 @@ def _provider(log: str) -> Diagnosis:
 @router.post("/analyze", response_model=Analysis)
 def analyze(request: AnalysisRequest):
     log, summary = _context(request)
+    if request.use_local_model:
+        try:
+            diagnosis = Diagnosis.model_validate_json(local_model.generate(log, Diagnosis.model_json_schema()))
+        except ValidationError as exc:
+            raise HTTPException(502, "Local AI returned an incomplete diagnosis. Try a shorter log.") from exc
+        return Analysis(source="local_model", **diagnosis.model_dump())
     if request.use_llm:
         return Analysis(source="llm", **_provider(log).model_dump())
     return _local(log, summary)

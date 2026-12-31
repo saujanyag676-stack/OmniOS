@@ -12,7 +12,10 @@ test('analyzes a pasted compatibility error with the local backend', async ({
     page.getByText('A path may resolve differently on this guest.'),
   ).toBeVisible()
   await expect(page.getByText('Tests to verify', { exact: true })).toBeVisible()
-  await expect(page.getByLabel('Use language model')).not.toBeChecked()
+  await expect(page.getByLabel('Analysis method')).toHaveValue('local')
+  await page.getByLabel('Analysis method').selectOption('local_model')
+  await expect(page.getByRole('button', { name: /Download model/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Analyze errors' })).toBeDisabled()
 })
 
 test('configures test sources and presets and inspects the installation catalog', async ({

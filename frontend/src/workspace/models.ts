@@ -1,4 +1,15 @@
 export type Engine = 'qemu' | 'virtualbox'
+export type AssistantStatus = {
+  llm_configured: boolean
+  model: string
+  local_model: {
+    name: string
+    size_bytes: number
+    state: 'missing' | 'downloading' | 'ready' | 'failed' | 'unsupported'
+    progress?: number
+    error?: string
+  }
+}
 export const engineLabel = (id: string) =>
   id === 'virtualbox' ? 'VirtualBox' : id === 'qemu' ? 'QEMU' : id
 export type Allocation = { cpu: number; memory_mb: number; disk_gb: number }

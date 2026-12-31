@@ -72,9 +72,9 @@ def record(env_id):
 
 
 @contextmanager
-def mutation():
-    """Serialize disk and resource changes across desktop instances."""
-    with LOCK, (data_dir() / ".vm.lock").open("a+b") as fp:
+def file_lock(path, busy_message, *, wait=False):
+    """Hold a nonblocking lock across desktop processes until the operation ends."""
+    with path.open("a+b") as fp:
         if os.name == "nt":
             import msvcrt
             if fp.tell() == 0:
@@ -84,10 +84,13 @@ def mutation():
             try:
                 msvcrt.locking(fp.fileno(), msvcrt.LK_NBLCK, 1)
             except OSError as exc:
-                raise HTTPException(409, "Another OmniOS instance is changing the VM library. Retry shortly.") from exc
+                raise HTTPException(409, busy_message) from exc
         else:
             import fcntl
-            fcntl.flock(fp.fileno(), fcntl.LOCK_EX)
+            try:
+                fcntl.flock(fp.fileno(), fcntl.LOCK_EX if wait else fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError as exc:
+                raise HTTPException(409, busy_message) from exc
         try:
             yield
         finally:
@@ -96,3 +99,11 @@ def mutation():
                 msvcrt.locking(fp.fileno(), msvcrt.LK_UNLCK, 1)
             else:
                 fcntl.flock(fp.fileno(), fcntl.LOCK_UN)
+
+
+@contextmanager
+def mutation():
+    """Serialize disk and resource changes across desktop instances."""
+    with LOCK, file_lock(data_dir() / ".vm.lock", "Another OmniOS instance is changing the VM library. Retry shortly.",
+                         wait=True):
+        yield

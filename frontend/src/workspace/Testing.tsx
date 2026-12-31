@@ -34,7 +34,7 @@ import {
   useResource,
 } from './shared'
 import type { PageProps } from './shared'
-import type { Env } from './models'
+import type { AssistantStatus, Env } from './models'
 
 type Preset = 'python' | 'node' | 'cli' | 'script'
 type Target = { username: string; key_path: string; host_fingerprint: string }
@@ -495,22 +495,31 @@ export function Testing({ navigate, refresh }: PageProps) {
 }
 
 type Analysis = {
-  source: 'local' | 'llm'
+  source: 'local' | 'local_model' | 'llm'
   summary: string
   findings: { cause: string; evidence: string; suggestion: string }[]
   tests: string[]
 }
 export function Assistant() {
   const runs = useResource<Run[]>('/runs')
-  const service = useResource<{ llm_configured: boolean; model: string }>(
+  const [method, setMethod] = useState<Analysis['source']>('local')
+  const service = useResource<AssistantStatus>(
     '/assistant/status',
+    method === 'local_model' ? 1500 : 0,
   )
+  const model = service.value?.local_model
   const [log, setLog] = useState('')
   const [mode, setMode] = useState<'log' | 'run'>('log')
   const [runId, setRunId] = useState('')
-  const [llm, setLlm] = useState(false)
   const [result, setResult] = useState<Analysis>()
   const action = useAction()
+  const download = useAction()
+  async function install() {
+    await download.execute(async () => {
+      await api('/assistant/model', { method: 'POST' })
+      service.reload()
+    })
+  }
   async function analyze() {
     await action.execute(async () => {
       setResult(undefined)
@@ -519,7 +528,8 @@ export function Assistant() {
           '/assistant/analyze',
           json({
             ...(mode === 'log' ? { log: log.trim() } : { run_id: runId }),
-            use_llm: llm,
+            use_llm: method === 'llm',
+            use_local_model: method === 'local_model',
           }),
         ),
       )
@@ -531,7 +541,7 @@ export function Assistant() {
         title="AI Assistant"
         description="Investigate compatibility failures and find a test to verify each potential cause."
       />
-      <Notice error={action.error || service.error || runs.error} />
+      <Notice error={action.error || download.error || service.error || runs.error} />
       <div className="wv-two">
         <Panel title="Analysis input" icon={Terminal}>
           <form
@@ -590,22 +600,41 @@ export function Assistant() {
                 </select>
               </Field>
             )}
-            <label className="wv-check">
-              <input
-                type="checkbox"
-                disabled={!service.value?.llm_configured}
-                checked={llm}
-                onChange={(e) => setLlm(e.target.checked)}
-              />{' '}
-              Use language model
-            </label>
-            <p className="wv-hint">
-              {!service.value
-                ? 'Connecting to the analysis service…'
-                : service.value.llm_configured
-                  ? 'Enabling the model sends the selected input to the configured LLM provider.'
-                  : 'Local analysis is available. Set OMNIOS_LLM_API_KEY on the backend and restart the app to enable model analysis.'}
-            </p>
+            <Field label="Analysis method">
+              <select
+                value={method}
+                disabled={action.busy}
+                onChange={(event) => setMethod(event.target.value as Analysis['source'])}
+              >
+                <option value="local">Quick checks</option>
+                <option value="local_model">Local AI · No API key</option>
+                <option value="llm" disabled={!service.value?.llm_configured}>
+                  Cloud AI{service.value?.llm_configured ? ' · ' + service.value.model : ' · API key required'}
+                </option>
+              </select>
+            </Field>
+            {method === 'local_model' && model && (
+              <div className="wv-stack">
+                <p className="wv-hint">
+                  {model.state === 'unsupported'
+                    ? 'Local AI requires Windows or Linux x64.'
+                    : model.name + ' runs offline on your CPU. Logs stay on this computer.'}
+                </p>
+                {model.state === 'downloading' && (
+                  <p role="status">Downloading local AI… {model.progress}%</p>
+                )}
+                {model.state === 'failed' && <Notice error={model.error} />}
+                {(model.state === 'missing' || model.state === 'failed') && (
+                  <Button type="button" icon={Download} onClick={install} disabled={download.busy}>
+                    {model.state === 'failed' ? 'Retry download' : 'Download model'} ·{' '}
+                    {(model.size_bytes / 1e9).toFixed(2)} GB
+                  </Button>
+                )}
+              </div>
+            )}
+            {method === 'llm' && (
+              <p className="wv-hint">Cloud AI sends the selected input to OpenAI and may incur API charges.</p>
+            )}
             <Button
               type="submit"
               variant="primary"
@@ -613,6 +642,7 @@ export function Assistant() {
               disabled={
                 action.busy ||
                 !service.value ||
+                (method === 'local_model' && model?.state !== 'ready') ||
                 (mode === 'log' ? !log.trim() : !runId)
               }
             >
@@ -626,7 +656,7 @@ export function Assistant() {
           extra={
             result && (
               <span className="wv-count">
-                {result.source === 'llm' ? 'LLM' : 'Local'}
+                {result.source === 'llm' ? 'Cloud AI' : result.source === 'local_model' ? 'Local AI' : 'Quick checks'}
               </span>
             )
           }

@@ -27,7 +27,7 @@ import {
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { api } from '../api'
-import type { Env, Host, Snapshot } from './models'
+import type { AssistantStatus, Env, Host, Snapshot } from './models'
 import { engineLabel, gib } from './models'
 import {
   Button,
@@ -670,7 +670,7 @@ export function Resources() {
 
 export function Settings({ theme, setTheme }: PageProps) {
   const host = useResource<Host>('/host')
-  const assistant = useResource<{ llm_configured: boolean; model: string }>(
+  const assistant = useResource<AssistantStatus>(
     '/assistant/status',
   )
   return (
@@ -743,9 +743,11 @@ export function Settings({ theme, setTheme }: PageProps) {
             <dd>
               {!assistant.value
                 ? '—'
-                : assistant.value.llm_configured
-                  ? assistant.value.model
-                  : 'Local analysis'}
+                : assistant.value.local_model?.state === 'ready'
+                  ? assistant.value.local_model.name
+                  : assistant.value.llm_configured
+                    ? assistant.value.model
+                    : 'Quick checks'}
             </dd>
           </dl>
         </Panel>
