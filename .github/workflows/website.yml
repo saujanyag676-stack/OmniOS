@@ -1,0 +1,75 @@
+name: OmniOS website checks
+run-name: Website check ${{ inputs.run_id }}
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: OmniOS run identifier
+        required: true
+        type: string
+      url:
+        description: Public HTTPS URL without credentials or query parameters
+        required: true
+        type: string
+      viewport:
+        type: choice
+        options: [desktop, mobile]
+        default: desktop
+      expected_text:
+        description: Optional public text to check
+        type: string
+        required: false
+      platforms:
+        type: choice
+        options: [both, ubuntu, macos]
+        default: both
+
+permissions:
+  contents: read
+
+jobs:
+  browsers:
+    name: ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    env:
+      SELECTED: ${{ inputs.platforms == 'both' || inputs.platforms == matrix.target }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: ubuntu
+            os: ubuntu-latest
+            browser: chromium
+          - target: macos
+            os: macos-latest
+            browser: webkit
+    steps:
+      - uses: actions/checkout@v4
+        if: env.SELECTED == 'true'
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        if: env.SELECTED == 'true'
+        with:
+          python-version: '3.13'
+      - name: Install the page runner
+        if: env.SELECTED == 'true'
+        run: python -m pip install -r backend/web-requirements.txt
+      - name: Install the browser
+        if: env.SELECTED == 'true'
+        run: python -m playwright install --with-deps ${{ matrix.browser }}
+      - name: Check the page
+        if: env.SELECTED == 'true'
+        env:
+          PYTHONPATH: backend
+          OMNIOS_CHECK: ${{ toJSON(inputs) }}
+          OMNIOS_TARGET: ${{ matrix.target }}
+        run: python -m omnios.webcheck
+      - uses: actions/upload-artifact@v4
+        if: always() && env.SELECTED == 'true'
+        with:
+          name: omnios-${{ inputs.run_id }}-${{ matrix.target }}
+          path: website-result/
+          if-no-files-found: error
+          retention-days: 2
