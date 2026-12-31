@@ -40,10 +40,8 @@ jobs:
         include:
           - target: ubuntu
             os: ubuntu-24.04
-            browser: chromium
           - target: macos
             os: macos-latest
-            browser: webkit
     steps:
       - uses: actions/checkout@v4
         if: env.SELECTED == 'true'
@@ -56,9 +54,12 @@ jobs:
       - name: Install the page runner
         if: env.SELECTED == 'true'
         run: python -m pip install -r backend/web-requirements.txt
-      - name: Install the browser
-        if: env.SELECTED == 'true'
-        run: python -m playwright install --with-deps ${{ matrix.browser }}
+      - name: Check preinstalled Chrome
+        if: env.SELECTED == 'true' && matrix.target == 'ubuntu'
+        run: google-chrome --version
+      - name: Install WebKit
+        if: env.SELECTED == 'true' && matrix.target == 'macos'
+        run: python -m playwright install webkit
       - name: Check the page
         if: env.SELECTED == 'true'
         env:

@@ -14,7 +14,7 @@ from urllib.parse import urlsplit
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 Target = Literal["windows", "ubuntu", "macos"]
-BROWSERS = {"windows": "Edge", "ubuntu": "Chromium", "macos": "WebKit"}
+BROWSERS = {"windows": "Edge", "ubuntu": "Chrome", "macos": "WebKit"}
 SYSTEMS = {"windows": "Windows", "ubuntu": "Linux", "macos": "Darwin"}
 VIEWPORTS = {"desktop": (1366, 768), "mobile": (390, 844)}
 MAX_SCREENSHOT = 4 * 1024 * 1024
@@ -121,7 +121,7 @@ def run_probe(probe: Probe, folder: Path) -> Evidence:
                 browser = runtime.webkit.launch(headless=True, timeout=20000)
             else:
                 browser = runtime.chromium.launch(
-                    channel="msedge" if target == "windows" else None,
+                    channel="msedge" if target == "windows" else "chrome",
                     headless=True, chromium_sandbox=True, timeout=20000,
                 )
             try:
